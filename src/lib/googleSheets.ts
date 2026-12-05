@@ -46,36 +46,59 @@ export async function testSheetConnection(spreadsheetId: string, serviceAccountJ
 export interface FormResponseSheet {
   sheetId: number;
   headers: string[];
-  rows: { rowIndex: number; values: string[] }[]; // rowIndex is 0-indexed in grid terms (data starts at 1, header is 0)
+  // rowIndex is 0-indexed in grid terms (data starts at 1, header is 0). alreadyGreen means
+  // this row was already colored green (fully resolved) as of this read — callers can skip
+  // reprocessing it entirely without an extra round trip to check.
+  rows: { rowIndex: number; values: string[]; alreadyGreen: boolean }[];
+}
+
+const ROW_GREEN = { red: 0.78, green: 0.94, blue: 0.8 };
+const ROW_FLAG_RED = { red: 1, green: 0.87, blue: 0.86 };
+
+function colorIsClose(
+  color: { red?: number | null; green?: number | null; blue?: number | null } | null | undefined,
+  target: { red: number; green: number; blue: number }
+): boolean {
+  if (!color) return false;
+  const close = (v: number | null | undefined, t: number) => Math.abs((v ?? 0) - t) < 0.02;
+  return close(color.red, target.red) && close(color.green, target.green) && close(color.blue, target.blue);
 }
 
 // Raw read of a whole tab — used for the Google Form responses sheet, which isn't a fixed
-// register layout, just whatever columns the form happens to have.
+// register layout, just whatever columns the form happens to have. Also reads each row's
+// current background color (scoped to column A only, so this stays cheap regardless of how
+// many columns the form has) in the same metadata call that already fetches the sheet ID — at
+// no extra round trip — so a caller can tell a fully-resolved row apart from one that still
+// needs work without writing to the sheet just to find out.
 export async function getFormResponseSheet(
   serviceAccountJson: string,
   spreadsheetId: string,
   sheetName: string
 ): Promise<FormResponseSheet> {
   const sheets = getSheetsClient(serviceAccountJson);
-  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets.properties" });
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    ranges: [`${quoteSheetName(sheetName)}!A:A`],
+    includeGridData: true,
+    fields: "sheets.properties,sheets.data.rowData.values.userEnteredFormat.backgroundColor",
+  });
   const sheetMeta = (meta.data.sheets || []).find((s) => s.properties?.title === sheetName);
   if (sheetMeta?.properties?.sheetId == null) {
     throw new SheetSyncError(`Tab "${sheetName}" not found in that spreadsheet.`);
   }
   const sheetId = sheetMeta.properties.sheetId;
+  const rowData = sheetMeta.data?.[0]?.rowData || [];
+  const isGreen = (rowIndex: number) => colorIsClose(rowData[rowIndex]?.values?.[0]?.userEnteredFormat?.backgroundColor, ROW_GREEN);
 
   const res = await sheets.spreadsheets.values.get({ spreadsheetId, range: quoteSheetName(sheetName) });
   const values = res.data.values || [];
   const headers = (values[0] || []).map((h) => String(h ?? "").trim());
-  const rows = values.slice(1).map((row, i) => ({
-    rowIndex: i + 1,
-    values: row.map((c) => String(c ?? "")),
-  }));
+  const rows = values.slice(1).map((row, i) => {
+    const rowIndex = i + 1;
+    return { rowIndex, values: row.map((c) => String(c ?? "")), alreadyGreen: isGreen(rowIndex) };
+  });
   return { sheetId, headers, rows };
 }
-
-const ROW_GREEN = { red: 0.78, green: 0.94, blue: 0.8 };
-const ROW_FLAG_RED = { red: 1, green: 0.87, blue: 0.86 };
 
 export type RowColor = "green" | "flag";
 

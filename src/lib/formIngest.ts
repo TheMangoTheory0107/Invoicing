@@ -155,6 +155,15 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
 
     checked++;
 
+    // Already resolved and colored green in a previous run — skip entirely, no DB lookup and
+    // no Sheets write, so a form with months of accumulated history doesn't take longer and
+    // longer to check every run (this was the actual cause of "check didn't finish in time" on
+    // a sheet with a lot of history: every already-done row was being silently re-colored green
+    // again, every single run, before the loop ever reached anything new). A row that's flagged
+    // red instead still gets the cheap check below, since the matching invoice may have been
+    // created since (e.g. by hand), which turns it green automatically.
+    if (row.alreadyGreen) continue;
+
     const already = await prisma.invoice.findUnique({ where: { formSubmissionFileId: fileId } });
     if (already) {
       await colorSheetRow({
