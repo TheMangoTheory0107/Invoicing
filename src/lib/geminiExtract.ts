@@ -96,8 +96,11 @@ export type PurchaseBillSource =
 // Retrying the SAME model just waits out the same problem twice. Instead, a 404/429/503 moves
 // on to the next model in this chain — a different model is a different capacity pool and
 // (for 404) simply a different, still-valid model ID — so one bad/overloaded model no longer
-// means a dead end. Update this list if Google deprecates one of these too.
-const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+// means a dead end. All three of this app's known-working model IDs are listed here (not just
+// two) so that whichever one is configured in Settings, the other two are still tried as
+// fallback — a demand spike on one specific model doesn't exhaust the whole chain. Update this
+// list if Google deprecates one of these too.
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"];
 const MODEL_FALLBACK_STATUSES = [404, 429, 503];
 const PER_ATTEMPT_TIMEOUT_MS = 18000;
 
