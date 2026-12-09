@@ -4,24 +4,51 @@ import { formatDateDMY, formatDateTimeIST } from "@/lib/fy";
 const TEXT = "#000000";
 const LIGHT_GREY = "#F3F3F3";
 
+// Same soft, rounded, brand-tinted "card" language as the invoice email (buildInvoiceEmailHtml)
+// — a solid-color header bar, gently tinted panels instead of flat grey, rounded corners — so
+// the PDF and the email it's attached to read as the same product instead of two unrelated
+// documents.
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 // Built per-render from the company's brand color, so a customized accent color flows through
 // every element that used to be hardcoded teal.
 function getStyles(accent: string) {
+  const tint = hexToRgba(accent, 0.07);
+  const tintBorder = hexToRgba(accent, 0.25);
   return StyleSheet.create({
     page: {
       paddingTop: 0,
       paddingHorizontal: 32,
-      paddingBottom: 26,
+      paddingBottom: 22,
       fontSize: 9.2,
       fontFamily: "Helvetica",
       color: TEXT,
     },
-    topBanner: { height: 9, backgroundColor: accent, marginHorizontal: -32, marginBottom: 20 },
-    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 9, backgroundColor: accent },
+    headerBar: {
+      backgroundColor: accent,
+      marginHorizontal: -32,
+      marginBottom: 16,
+      paddingHorizontal: 32,
+      paddingVertical: 14,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      borderBottomLeftRadius: 10,
+      borderBottomRightRadius: 10,
+    },
+    headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: "#ffffff", letterSpacing: 0.2 },
+    headerBarDocType: { fontSize: 12, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 1.1 },
+    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: accent },
     row: { flexDirection: "row", justifyContent: "space-between" },
-    headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 7 },
-    logo: { width: 104, height: 104, objectFit: "contain", marginBottom: 2 },
-    companyName: { fontSize: 20, fontWeight: 700, color: accent, marginBottom: 3 },
+    headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 6 },
+    logo: { width: 88, height: 88, objectFit: "contain", marginBottom: 2 },
     addressLine: { fontSize: 9, color: TEXT, marginBottom: 1 },
     bold: { fontWeight: 700 },
     sectionTitle: {
@@ -31,7 +58,7 @@ function getStyles(accent: string) {
       textTransform: "uppercase",
       letterSpacing: 0.6,
       marginBottom: 5,
-      marginTop: 9,
+      marginTop: 7,
     },
     metaBox: {
       alignSelf: "flex-start",
@@ -39,10 +66,16 @@ function getStyles(accent: string) {
     metaLabel: { fontSize: 8, fontWeight: 700, color: "#666", textAlign: "right", textTransform: "uppercase", letterSpacing: 0.4 },
     metaValue: { fontSize: 9.5, fontWeight: 700, textAlign: "right", marginBottom: 5, color: TEXT },
     partyBlock: { fontSize: 9.2, lineHeight: 1.4 },
-    table: { marginTop: 6, borderTopWidth: 1, borderTopColor: accent, borderBottomWidth: 1, borderBottomColor: accent },
-    tableHeaderRow: { flexDirection: "row", paddingVertical: 3.5 },
-    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4 },
-    tableRow: { flexDirection: "row", paddingVertical: 3.5, alignItems: "center" },
+    table: {
+      marginTop: 6,
+      borderRadius: 7,
+      borderWidth: 0.75,
+      borderColor: tintBorder,
+      overflow: "hidden",
+    },
+    tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: accent },
+    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 0.4 },
+    tableRow: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 6, alignItems: "center" },
     tableCell: { fontSize: 8.6 },
     tableCellBold: { fontSize: 8.6, fontWeight: 700 },
     colDescription: { width: "50%", paddingRight: 8 },
@@ -54,32 +87,35 @@ function getStyles(accent: string) {
     termsCol: { width: "48%" },
     rightCol: { width: "46%" },
     totalsBlock: {
-      backgroundColor: LIGHT_GREY,
-      borderRadius: 4,
+      backgroundColor: tint,
+      borderRadius: 7,
       borderWidth: 0.75,
-      borderColor: "#e0e0e0",
+      borderColor: tintBorder,
       padding: 11,
+      overflow: "hidden",
     },
     totalsRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       paddingVertical: 2.5,
       borderBottomWidth: 0.5,
-      borderBottomColor: "#ddd",
+      borderBottomColor: tintBorder,
     },
     totalsLabel: { fontSize: 9, color: TEXT },
     totalsValue: { fontSize: 9, fontWeight: 700 },
     grandTotalRow: {
       flexDirection: "row",
       justifyContent: "space-between",
-      paddingVertical: 4,
-      paddingTop: 6,
-      borderTopWidth: 1.5,
-      borderTopColor: accent,
-      marginTop: 2,
+      alignItems: "center",
+      paddingVertical: 6,
+      paddingHorizontal: 11,
+      marginTop: 8,
+      marginHorizontal: -11,
+      marginBottom: -11,
+      backgroundColor: accent,
     },
-    grandTotalLabel: { fontSize: 11.5, fontWeight: 700, color: accent },
-    grandTotalValue: { fontSize: 11.5, fontWeight: 700, color: accent },
+    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 0.4 },
+    grandTotalValue: { fontSize: 13, fontWeight: 700, color: "#ffffff" },
     signatureBlock: { marginTop: 6, alignItems: "flex-end" },
     signatureFor: { fontSize: 9.2, fontWeight: 700, color: TEXT, marginBottom: 6 },
     signatureImageWrap: { position: "relative", width: 140, alignItems: "center" },
@@ -191,16 +227,19 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   const clientState = data.billedParty?.gstin?.trim().slice(0, 2);
   const isIntraState = billsAClient && !!companyState && companyState === clientState;
   const showGstSplit = billsAClient && data.gstAmount > 0;
+  const docType = data.type === "PURCHASE" ? "Purchase Bill" : data.type === "COMMISSION" ? "Commission Invoice" : "Tax Invoice";
 
   return (
     <Document>
       <Page size="A4" style={styles.page}>
-        <View style={styles.topBanner} />
+        <View style={styles.headerBar}>
+          <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
+          <Text style={styles.headerBarDocType}>{docType}</Text>
+        </View>
         <View style={styles.row}>
           <View style={styles.headerLeft}>
             {data.logoPath ? <Image src={data.logoPath} style={styles.logo} /> : null}
             <View>
-            <Text style={styles.companyName}>{data.company.name}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine1}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine2}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine3}</Text>
