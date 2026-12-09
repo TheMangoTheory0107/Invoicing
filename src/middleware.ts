@@ -7,7 +7,10 @@ import { sessionOptions, type SessionData } from "@/lib/session";
 // and the Google Apps Script form-submit trigger both hit it with no session cookie at all.
 // Without this, this login wall rejected every single call before the route's own check ever
 // ran — meaning the daily automatic sync (and any on-submit trigger) was silently failing.
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/setup", "/payee-confirm", "/api/payee/confirm"];
+// /api/public/logo is a separate, deliberately read-only mirror of the (authenticated)
+// /api/settings/logo route — just the GET, so outgoing emails can embed the logo as a plain
+// <img src>, which email clients fetch with no session cookie at all.
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/setup", "/payee-confirm", "/api/payee/confirm", "/api/public/logo"];
 const PUBLIC_PREFIXES = ["/api/cron/"];
 
 export async function middleware(req: NextRequest) {

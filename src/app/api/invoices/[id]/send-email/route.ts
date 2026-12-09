@@ -7,6 +7,7 @@ import { sendInvoiceEmail, EmailSendError } from "@/lib/email";
 import { sendInThreadOrFresh, GmailThreadError } from "@/lib/gmailThread";
 import { buildInvoiceEmailHtml } from "@/lib/emailTemplate";
 import { toNumber } from "@/lib/format";
+import { appBaseUrl } from "@/lib/appUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const html = buildInvoiceEmailHtml({
       companyName: settings.companyName,
       brandColor: settings.brandColor,
+      logoUrl: settings.logoPath ? `${appBaseUrl()}/api/public/logo` : null,
       clientName: invoice.client?.name || "",
       invoiceLabel,
       invoiceNumber: invoice.number,
