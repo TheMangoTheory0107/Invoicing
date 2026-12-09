@@ -168,11 +168,12 @@ function quoteSheetName(sheetName: string): string {
 async function getHeaderRow(
   sheets: Awaited<ReturnType<typeof getSheetsClient>>,
   spreadsheetId: string,
-  sheetName: string
+  sheetName: string,
+  rowNumber: number = 1
 ): Promise<string[]> {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `${quoteSheetName(sheetName)}!1:1`,
+    range: `${quoteSheetName(sheetName)}!${rowNumber}:${rowNumber}`,
   });
   return (res.data.values?.[0] || []).map((h) => String(h).trim());
 }
@@ -730,9 +731,14 @@ export async function appendTdsTrackerRow(params: {
   const sheetName = tdsTrackerTabName(date);
   const sheets = getSheetsClient(serviceAccountJson);
 
+  // Row 1 of each month's tab is a merged title ("Professional Fees (GST 18%) ... 1st Dec
+  // 2026- 31st Dec 2026"), not the real column headers — those are row 2 ("Date / Particulars /
+  // PAN No. / Sect / Professional Fees (GST 18%) / TDS / Month / Interest / Total"). Reading row
+  // 1 by mistake would match "Professional Fees (GST 18%)" against row 1's own title text,
+  // landing the section code alone in column A with nothing else filled in.
   let headers: string[];
   try {
-    headers = await getHeaderRow(sheets, spreadsheetId, sheetName);
+    headers = await getHeaderRow(sheets, spreadsheetId, sheetName, 2);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new SheetSyncError(
