@@ -2,12 +2,14 @@ import { Document, Page, View, Text, Image, Link, StyleSheet } from "@react-pdf/
 import { formatDateDMY, formatDateTimeIST } from "@/lib/fy";
 
 const TEXT = "#000000";
-const LIGHT_GREY = "#F3F3F3";
+const LIGHT_GREY = "#FAF8F3";
+const DARK = "#0b0b0d";
 
-// Same soft, rounded, brand-tinted "card" language as the invoice email (buildInvoiceEmailHtml)
-// — a solid-color header bar, gently tinted panels instead of flat grey, rounded corners — so
-// the PDF and the email it's attached to read as the same product instead of two unrelated
-// documents.
+// Same dark-header, gold-accent "card" language as the invoice email (buildInvoiceEmailHtml)
+// and the business's own creator-confirmation emails — a near-black header and table/totals
+// accents instead of a flat brand-colored banner, gently tinted panels instead of flat grey,
+// rounded corners — so every document (PDF, invoice email, confirmation email) reads as the
+// same product.
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
@@ -32,23 +34,23 @@ function getStyles(accent: string) {
       color: TEXT,
     },
     headerBar: {
-      backgroundColor: accent,
+      backgroundColor: DARK,
       marginHorizontal: -32,
       marginBottom: 16,
       paddingHorizontal: 32,
-      paddingVertical: 14,
+      paddingVertical: 12,
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
       borderBottomLeftRadius: 10,
       borderBottomRightRadius: 10,
     },
+    headerBarLogo: { height: 46, maxWidth: 170, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: "#ffffff", letterSpacing: 0.2 },
-    headerBarDocType: { fontSize: 12, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 1.1 },
+    headerBarDocType: { fontSize: 11.5, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 1.3 },
     bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: accent },
     row: { flexDirection: "row", justifyContent: "space-between" },
     headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 6 },
-    logo: { width: 88, height: 88, objectFit: "contain", marginBottom: 2 },
     addressLine: { fontSize: 9, color: TEXT, marginBottom: 1 },
     bold: { fontWeight: 700 },
     sectionTitle: {
@@ -73,8 +75,8 @@ function getStyles(accent: string) {
       borderColor: tintBorder,
       overflow: "hidden",
     },
-    tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: accent },
-    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 0.4 },
+    tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: DARK },
+    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4 },
     tableRow: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 6, alignItems: "center" },
     tableCell: { fontSize: 8.6 },
     tableCellBold: { fontSize: 8.6, fontWeight: 700 },
@@ -112,9 +114,9 @@ function getStyles(accent: string) {
       marginTop: 8,
       marginHorizontal: -11,
       marginBottom: -11,
-      backgroundColor: accent,
+      backgroundColor: DARK,
     },
-    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 0.4 },
+    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4 },
     grandTotalValue: { fontSize: 13, fontWeight: 700, color: "#ffffff" },
     signatureBlock: { marginTop: 6, alignItems: "flex-end" },
     signatureFor: { fontSize: 9.2, fontWeight: 700, color: TEXT, marginBottom: 6 },
@@ -233,12 +235,15 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.headerBar}>
-          <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
+          {data.logoPath ? (
+            <Image src={data.logoPath} style={styles.headerBarLogo} />
+          ) : (
+            <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
+          )}
           <Text style={styles.headerBarDocType}>{docType}</Text>
         </View>
         <View style={styles.row}>
           <View style={styles.headerLeft}>
-            {data.logoPath ? <Image src={data.logoPath} style={styles.logo} /> : null}
             <View>
             <Text style={styles.addressLine}>{data.company.addressLine1}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine2}</Text>
