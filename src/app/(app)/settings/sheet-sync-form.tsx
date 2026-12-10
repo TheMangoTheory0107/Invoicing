@@ -544,8 +544,8 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
           TDS tracker spreadsheet — not the Register workbook above. The tab for the payment&apos;s
           month must already exist (copy a previous month&apos;s tab by hand first — this never
           creates one). The section code is worked out from the TDS rate actually withheld on
-          that payment: 10% → 194J, 2% → 194H, 1% → 194C. The Total column written is the gross
-          amount (the payment plus the TDS withheld on it), not the net cash paid. This also
+          that payment: 10% → 194J, 2% → 194H, 1% → 194C. The Total column written is the TDS
+          amount actually withheld on that payment, not the gross bill or the net cash paid. This also
           requires &quot;Enable automatic Sheets sync&quot; above to be turned on. Anything
           missed live (sync was off, failed, or a payment came in through bank-import instead of
           the payment form) is automatically swept up once a day, and you can also trigger that

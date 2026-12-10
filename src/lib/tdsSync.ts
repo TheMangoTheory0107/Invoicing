@@ -41,7 +41,11 @@ async function writeTdsTrackerRow(
       panNo: panNo || "",
       sectionCode: section?.code || "",
       tdsRate: section ? `${section.ratePercent}%` : "",
-      total: grossAmount,
+      // The sheet's own convention (confirmed against real rows already in it) is the TDS
+      // actually withheld, not the gross bill it was withheld from — this sheet exists to
+      // track what's been deducted for compliance/credit purposes, not to duplicate the
+      // Purchase Register's own invoice totals.
+      total: tdsAmount,
     });
     return { attempted: true, ok: true };
   } catch (err) {
@@ -67,9 +71,22 @@ export async function syncPaymentToTdsTracker(
     return { attempted: false, ok: true };
   }
 
+  // Claim this payment (an atomic conditional update) before writing to the sheet, not after —
+  // otherwise a concurrent catch-up sweep running for the same brand-new payment could see it
+  // as still-unsynced and write a second row before this call gets a chance to mark it. Losing
+  // the claim means something else already has it (or just finished it); skip rather than risk
+  // a duplicate.
+  const claim = await prisma.payment.updateMany({
+    where: { id: paymentId, tdsTrackerSyncedAt: null },
+    data: { tdsTrackerSyncedAt: new Date() },
+  });
+  if (claim.count === 0) return { attempted: false, ok: true };
+
   const result = await writeTdsTrackerRow(config, params);
-  if (result.ok && result.attempted) {
-    await prisma.payment.update({ where: { id: paymentId }, data: { tdsTrackerSyncedAt: new Date() } }).catch(() => {});
+  if (!result.ok) {
+    // The write failed after the claim was taken — release it so a future sweep retries
+    // instead of silently treating this payment as done forever.
+    await prisma.payment.update({ where: { id: paymentId }, data: { tdsTrackerSyncedAt: null } }).catch(() => {});
   }
   return result;
 }
@@ -104,6 +121,16 @@ export async function catchUpTdsTracker(): Promise<TdsCatchUpResult> {
   let synced = 0;
   const errors: string[] = [];
   for (const payment of payments) {
+    // Claim before writing, same as the live sync path — an atomic conditional update that
+    // only succeeds if nobody else (another concurrent run of this sweep, or the live
+    // on-payment sync firing for the same payment right now) has already claimed it. Losing the
+    // claim means it's already being handled elsewhere; skip rather than risk a duplicate row.
+    const claim = await prisma.payment.updateMany({
+      where: { id: payment.id, tdsTrackerSyncedAt: null },
+      data: { tdsTrackerSyncedAt: new Date() },
+    });
+    if (claim.count === 0) continue;
+
     const result = await writeTdsTrackerRow(config, {
       creatorName: payment.invoice.creator?.name || "Unknown",
       panNo: payment.invoice.creator?.panNo || null,
@@ -112,10 +139,10 @@ export async function catchUpTdsTracker(): Promise<TdsCatchUpResult> {
       tdsAmount: toNumber(payment.tdsAmount),
     });
     if (result.ok && result.attempted) {
-      await prisma.payment.update({ where: { id: payment.id }, data: { tdsTrackerSyncedAt: new Date() } });
       synced++;
-    } else if (!result.ok) {
+    } else {
       errors.push(`${payment.invoice.number}: ${result.error}`);
+      await prisma.payment.update({ where: { id: payment.id }, data: { tdsTrackerSyncedAt: null } }).catch(() => {});
     }
   }
 
