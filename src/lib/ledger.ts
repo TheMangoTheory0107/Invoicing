@@ -4,9 +4,10 @@ import { displayStatus } from "@/lib/status";
 
 // One row per invoice — not a running bank-statement balance. "Balance" is always that
 // invoice's own invoiced amount minus what's actually been settled against it, so it reads the
-// same way the invoice detail page does: this invoice, this much owed. Multiple payments
-// against one invoice are summed into a single "Settled" figure rather than listed as separate
-// rows — the full payment-by-payment breakdown is one click away on the invoice itself.
+// same way the invoice detail page does: this invoice, this much owed. "Settled" is still the
+// summed total, but `payments` carries the date/amount of each individual payment too — a part
+// payment on one date followed by the balance on another shows as two separate lines rather
+// than one lump figure.
 export interface PartyInvoiceRow {
   invoiceId: string;
   invoiceNumber: string;
@@ -20,6 +21,7 @@ export interface PartyInvoiceRow {
   tdsAmount: number;
   balance: number;
   paymentCount: number;
+  payments: { date: Date; amount: number }[];
 }
 
 export const TYPE_LABEL: Record<string, string> = {
@@ -59,6 +61,12 @@ export async function fetchPartyLedger(partyId: string) {
       // A cancelled invoice never owes anything, regardless of its original amount.
       balance: status === "CANCELLED" ? 0 : invoiced - settled,
       paymentCount: inv.payments.length,
+      // Each payment's own contribution to "Settled" above — cash received plus any TDS
+      // withheld on that same payment — so these lines add up to that total exactly, oldest
+      // first (a part payment followed later by the balance shows both, in order).
+      payments: [...inv.payments]
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+        .map((p) => ({ date: p.date, amount: toNumber(p.amount) + toNumber(p.tdsAmount) })),
     };
   });
 

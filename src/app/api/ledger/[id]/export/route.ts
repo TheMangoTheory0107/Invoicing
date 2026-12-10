@@ -37,12 +37,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     sort === "newest" ? b.date.getTime() - a.date.getTime() : a.date.getTime() - b.date.getTime()
   );
 
-  const headers = ["Date", "Invoice", "Invoiced", "Settled", "Balance", "Status"];
+  const headers = ["Date", "Invoice", "Invoiced", "Settled", "Payment History", "Balance", "Status"];
   const dataRows = rows.map((r) => [
     formatDateDMY(r.date),
     `${TYPE_LABEL[r.invoiceType] || r.invoiceType} ${r.invoiceNumber}`,
     r.invoiced,
     r.settled,
+    r.payments.map((p) => `${formatDateDMY(p.date)}: ${p.amount.toLocaleString("en-IN")}`).join("; "),
     Math.max(0, r.balance),
     r.status,
   ]);
