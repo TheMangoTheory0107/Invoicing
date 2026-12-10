@@ -7,9 +7,11 @@ const STATUS_OPTIONS = ["", "UNPAID", "PARTIAL", "PAID", "OVERDUE", "CANCELLED"]
 // Cuts down a long party ledger (one row per invoice) to just what's being asked about right
 // now — mirrors the Register pages' filter bar so the whole app filters the same way.
 export default function LedgerEntryFilters({
+  partyId,
   fyOptions,
   monthOptions,
 }: {
+  partyId: string;
   fyOptions: string[];
   monthOptions: string[];
 }) {
@@ -78,6 +80,18 @@ export default function LedgerEntryFilters({
         placeholder="Search invoice #…"
         className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
       />
+      <a
+        href={`/api/ledger/${partyId}/export?${params.toString()}`}
+        className="ml-auto rounded-md border border-slate-300 text-sm px-3 py-1.5 hover:bg-slate-50"
+      >
+        Export CSV
+      </a>
+      <a
+        href={`/api/ledger/${partyId}/export?${params.toString()}&format=xlsx`}
+        className="rounded-md border border-slate-300 text-sm px-3 py-1.5 hover:bg-slate-50"
+      >
+        Export Excel
+      </a>
     </div>
   );
 }

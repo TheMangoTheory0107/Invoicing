@@ -34,6 +34,18 @@ export default function LedgerIndexFilters() {
         placeholder="Search name…"
         className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
       />
+      <a
+        href={`/api/ledger/export?${params.toString()}`}
+        className="ml-auto rounded-md border border-slate-300 text-sm px-3 py-1.5 hover:bg-slate-50"
+      >
+        Export CSV
+      </a>
+      <a
+        href={`/api/ledger/export?${params.toString()}&format=xlsx`}
+        className="rounded-md border border-slate-300 text-sm px-3 py-1.5 hover:bg-slate-50"
+      >
+        Export Excel
+      </a>
     </div>
   );
 }

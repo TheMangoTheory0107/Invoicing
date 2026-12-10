@@ -68,7 +68,7 @@ export default async function PartyLedgerPage({
         </div>
       </div>
       <div className="px-8 pb-12">
-        <LedgerEntryFilters fyOptions={fyOptions} monthOptions={MONTH_OPTIONS} />
+        <LedgerEntryFilters partyId={party.id} fyOptions={fyOptions} monthOptions={MONTH_OPTIONS} />
         {rows.length !== allRows.length && (
           <p className="text-xs text-slate-400 mb-2">
             Showing {rows.length} of {allRows.length} invoices.
