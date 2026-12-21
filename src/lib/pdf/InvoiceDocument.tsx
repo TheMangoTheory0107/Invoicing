@@ -1,8 +1,14 @@
 import { Document, Page, View, Text, Image, Link, StyleSheet } from "@react-pdf/renderer";
 import { formatDateDMY, formatDateTimeIST } from "@/lib/fy";
+import { darken } from "@/lib/color";
 
 const TEXT = "#000000";
-const LIGHT_GREY = "#FAF8F3";
+const NEAR_BLACK = "#15110a";
+// Warm paper tone instead of flat white — the page's actual background now, with ROW_ALT (a
+// plain white) used for the table's alternating rows so the zebra-striping still shows up
+// against it.
+const PAGE_BG = "#FDF6E3";
+const ROW_ALT = "#FFFFFF";
 
 // The header bar, table header row, and grand-total bar are solid blocks of the company's own
 // Accent color (Settings > Accent color) — not a fixed black/near-black — so switching that one
@@ -37,12 +43,21 @@ function readableTextOn(hex: string): string {
 // every element that used to be hardcoded teal.
 function getStyles(accent: string) {
   const tint = hexToRgba(accent, 0.07);
-  const tintBorder = hexToRgba(accent, 0.25);
+  // Framing lines (table/totals borders, the header's underline) are black-based rather than
+  // accent-tinted — a deliberate "hint of black" running through the design without touching
+  // the big solid-accent blocks (header bar, table header, grand total), which stay full color.
+  const tintBorder = "rgba(21, 17, 10, 0.18)";
   const barText = readableTextOn(accent);
+  // Small accent-colored text sitting directly on the cream page (section labels, link text)
+  // is blended toward black rather than left at full strength — partly the same "hint of
+  // black" treatment, partly because a light accent like yellow reads poorly at full strength
+  // on a light page.
+  const textAccent = darken(accent, 0.45);
   return StyleSheet.create({
     page: {
       paddingTop: 0,
       paddingHorizontal: 32,
+      backgroundColor: PAGE_BG,
       paddingBottom: 22,
       fontSize: 9.2,
       fontFamily: "Helvetica",
@@ -59,12 +74,14 @@ function getStyles(accent: string) {
       alignItems: "center",
       borderBottomLeftRadius: 10,
       borderBottomRightRadius: 10,
+      borderBottomWidth: 3,
+      borderBottomColor: NEAR_BLACK,
     },
     headerBarLogo: { height: 95, maxWidth: 260, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: barText, letterSpacing: 0.2 },
     headerBarDocType: { fontSize: 18, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 1.3 },
     companyName: { fontSize: 11, fontWeight: 700, color: TEXT, marginBottom: 3 },
-    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: accent },
+    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: NEAR_BLACK },
     row: { flexDirection: "row", justifyContent: "space-between" },
     headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 6 },
     addressLine: { fontSize: 9, color: TEXT, marginBottom: 1 },
@@ -72,7 +89,7 @@ function getStyles(accent: string) {
     sectionTitle: {
       fontSize: 9,
       fontWeight: 700,
-      color: accent,
+      color: textAccent,
       textTransform: "uppercase",
       letterSpacing: 0.6,
       marginBottom: 5,
@@ -100,7 +117,7 @@ function getStyles(accent: string) {
     colLink: { width: "11%" },
     colQty: { width: "8%", textAlign: "right" },
     colAmount: { width: "20%", textAlign: "right" },
-    linkText: { fontSize: 8.2, color: accent },
+    linkText: { fontSize: 8.2, color: textAccent },
     summaryRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 12 },
     termsCol: { width: "48%" },
     rightCol: { width: "46%" },
@@ -160,7 +177,7 @@ function getStyles(accent: string) {
       borderBottomWidth: 0.5,
       borderBottomColor: "#ddd",
     },
-    creatorCaptionLabel: { fontSize: 8, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4, width: 58 },
+    creatorCaptionLabel: { fontSize: 8, fontWeight: 700, color: textAccent, textTransform: "uppercase", letterSpacing: 0.4, width: 58 },
   });
 }
 
@@ -345,7 +362,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
           {data.lineItems.map((li, i) => (
             <View
               key={i}
-              style={[styles.tableRow, i % 2 === 0 ? { backgroundColor: LIGHT_GREY } : {}]}
+              style={[styles.tableRow, i % 2 === 0 ? { backgroundColor: ROW_ALT } : {}]}
             >
               <Text style={[styles.tableCell, styles.colDescription]}>{li.description}</Text>
               <View style={styles.colLink}>
