@@ -38,16 +38,17 @@ function getStyles(accent: string) {
       marginHorizontal: -32,
       marginBottom: 16,
       paddingHorizontal: 32,
-      paddingVertical: 12,
+      paddingVertical: 20,
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
       borderBottomLeftRadius: 10,
       borderBottomRightRadius: 10,
     },
-    headerBarLogo: { height: 46, maxWidth: 170, objectFit: "contain" },
+    headerBarLogo: { height: 95, maxWidth: 260, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: "#ffffff", letterSpacing: 0.2 },
-    headerBarDocType: { fontSize: 11.5, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 1.3 },
+    headerBarDocType: { fontSize: 18, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 1.3 },
+    companyName: { fontSize: 11, fontWeight: 700, color: TEXT, marginBottom: 3 },
     bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: accent },
     row: { flexDirection: "row", justifyContent: "space-between" },
     headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 6 },
@@ -245,6 +246,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
         <View style={styles.row}>
           <View style={styles.headerLeft}>
             <View>
+            <Text style={styles.companyName}>{data.company.name}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine1}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine2}</Text>
             <Text style={styles.addressLine}>{data.company.addressLine3}</Text>
