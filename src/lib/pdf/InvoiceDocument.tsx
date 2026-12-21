@@ -3,13 +3,12 @@ import { formatDateDMY, formatDateTimeIST } from "@/lib/fy";
 
 const TEXT = "#000000";
 const LIGHT_GREY = "#FAF8F3";
-const DARK = "#0b0b0d";
 
-// Same dark-header, gold-accent "card" language as the invoice email (buildInvoiceEmailHtml)
-// and the business's own creator-confirmation emails — a near-black header and table/totals
-// accents instead of a flat brand-colored banner, gently tinted panels instead of flat grey,
-// rounded corners — so every document (PDF, invoice email, confirmation email) reads as the
-// same product.
+// The header bar, table header row, and grand-total bar are solid blocks of the company's own
+// Accent color (Settings > Accent color) — not a fixed black/near-black — so switching that one
+// setting (e.g. to a warm orange or yellow) re-themes every one of them at once, same as it
+// already re-themes the rest of the app. Rounded corners and gently tinted panels (instead of
+// flat grey) still give it the same "card" language as the invoice email.
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
@@ -19,11 +18,27 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// Whichever color is on the solid accent bars above, the text sitting on top of them needs to
+// stay readable — a dark accent (navy, maroon, near-black) wants white text, but a light one
+// (yellow, cream, light orange) wants near-black text instead. Picked once per render from the
+// accent's own WCAG relative luminance rather than hardcoded either way.
+function readableTextOn(hex: string): string {
+  const clean = hex.replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const channel = (i: number) => {
+    const c = (parseInt(full.slice(i, i + 2), 16) || 0) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+  return luminance > 0.45 ? "#1a1208" : "#ffffff";
+}
+
 // Built per-render from the company's brand color, so a customized accent color flows through
 // every element that used to be hardcoded teal.
 function getStyles(accent: string) {
   const tint = hexToRgba(accent, 0.07);
   const tintBorder = hexToRgba(accent, 0.25);
+  const barText = readableTextOn(accent);
   return StyleSheet.create({
     page: {
       paddingTop: 0,
@@ -34,7 +49,7 @@ function getStyles(accent: string) {
       color: TEXT,
     },
     headerBar: {
-      backgroundColor: DARK,
+      backgroundColor: accent,
       marginHorizontal: -32,
       marginBottom: 16,
       paddingHorizontal: 32,
@@ -46,8 +61,8 @@ function getStyles(accent: string) {
       borderBottomRightRadius: 10,
     },
     headerBarLogo: { height: 95, maxWidth: 260, objectFit: "contain" },
-    headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: "#ffffff", letterSpacing: 0.2 },
-    headerBarDocType: { fontSize: 18, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 1.3 },
+    headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: barText, letterSpacing: 0.2 },
+    headerBarDocType: { fontSize: 18, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 1.3 },
     companyName: { fontSize: 11, fontWeight: 700, color: TEXT, marginBottom: 3 },
     bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: accent },
     row: { flexDirection: "row", justifyContent: "space-between" },
@@ -76,8 +91,8 @@ function getStyles(accent: string) {
       borderColor: tintBorder,
       overflow: "hidden",
     },
-    tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: DARK },
-    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4 },
+    tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: accent },
+    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
     tableRow: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 6, alignItems: "center" },
     tableCell: { fontSize: 8.6 },
     tableCellBold: { fontSize: 8.6, fontWeight: 700 },
@@ -115,10 +130,10 @@ function getStyles(accent: string) {
       marginTop: 8,
       marginHorizontal: -11,
       marginBottom: -11,
-      backgroundColor: DARK,
+      backgroundColor: accent,
     },
-    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: 0.4 },
-    grandTotalValue: { fontSize: 13, fontWeight: 700, color: "#ffffff" },
+    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
+    grandTotalValue: { fontSize: 13, fontWeight: 700, color: barText },
     signatureBlock: { marginTop: 6, alignItems: "flex-end" },
     signatureFor: { fontSize: 9.2, fontWeight: 700, color: TEXT, marginBottom: 6 },
     signatureImageWrap: { position: "relative", width: 140, alignItems: "center" },

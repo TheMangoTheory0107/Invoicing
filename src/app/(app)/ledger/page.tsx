@@ -20,7 +20,9 @@ export default async function LedgerIndexPage({
   let filtered = balances;
   if (searchParams.q) {
     const q = searchParams.q.toLowerCase();
-    filtered = filtered.filter((b) => b.name.toLowerCase().includes(q));
+    filtered = filtered.filter(
+      (b) => b.name.toLowerCase().includes(q) || (b.nickname?.toLowerCase().includes(q) ?? false)
+    );
   }
   filtered = [...filtered].sort((a, b) => {
     if (searchParams.sort === "name") return a.name.localeCompare(b.name);
@@ -57,7 +59,7 @@ function LedgerTable({
   basePath,
 }: {
   title: string;
-  rows: { id: string; name: string; invoiced: number; outstanding: number }[];
+  rows: { id: string; name: string; nickname: string | null; invoiced: number; outstanding: number }[];
   basePath: string;
 }) {
   return (
@@ -76,8 +78,9 @@ function LedgerTable({
             <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
               <td className="px-4 py-2">
                 <Link href={`${basePath}/${r.id}`} className="text-brand hover:underline font-medium">
-                  {r.name}
+                  {r.nickname || r.name}
                 </Link>
+                {r.nickname && <div className="text-xs text-slate-400">{r.name}</div>}
               </td>
               <td className="px-4 py-2 text-right text-slate-500">{formatINR(r.invoiced)}</td>
               <td className={`px-4 py-2 text-right font-medium ${r.outstanding > 0.01 ? "text-amber-600" : "text-slate-400"}`}>

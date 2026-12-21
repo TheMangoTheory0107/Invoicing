@@ -59,6 +59,11 @@ model Party {
   id          String   @id @default(cuid())
   type        String // "CLIENT" | "CREATOR"
   name        String
+  // An easier-to-remember label (usually the brand/channel name) shown everywhere in the app
+  // instead of the registered legal name — party lists, invoice-party pickers, ledgers. Never
+  // shown in place of `name` on a generated invoice/bill PDF or email, since those need the
+  // actual registered name.
+  nickname    String?
   gstin       String?
   panNo       String?
   address     String?

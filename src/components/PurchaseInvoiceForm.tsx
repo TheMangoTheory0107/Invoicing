@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Party } from "@prisma/client";
-import { formatINR } from "@/lib/format";
+import { formatINR, partyLabel } from "@/lib/format";
 import { warnOnSyncFailure } from "@/lib/syncWarning";
 import { detectPurchaseBillFileKind, PURCHASE_BILL_ACCEPT } from "@/lib/purchaseBillFileType";
 import type { ExtractedPurchaseBill } from "@/lib/geminiExtract";
@@ -326,7 +326,8 @@ export default function PurchaseInvoiceForm({
               <option value="">Select a creator…</option>
               {creatorList.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {partyLabel(c)}
+                  {c.nickname ? ` (${c.name})` : ""}
                 </option>
               ))}
               <option value="__new__">+ Add new creator…</option>

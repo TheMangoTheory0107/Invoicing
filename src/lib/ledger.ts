@@ -89,6 +89,7 @@ export async function fetchPartyLedger(partyId: string) {
 export interface PartyBalance {
   id: string;
   name: string;
+  nickname: string | null;
   type: "CLIENT" | "CREATOR";
   invoiced: number;
   outstanding: number;
@@ -114,6 +115,7 @@ export async function fetchAllPartyBalances(): Promise<PartyBalance[]> {
     balances.push({
       id: p.id,
       name: p.name,
+      nickname: p.nickname,
       type: p.type as "CLIENT" | "CREATOR",
       invoiced,
       outstanding: invoiced - settled,

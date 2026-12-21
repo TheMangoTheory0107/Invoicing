@@ -3,6 +3,7 @@ import { z } from "zod";
 export const partySchema = z.object({
   type: z.enum(["CLIENT", "CREATOR"]),
   name: z.string().min(1, "Name is required"),
+  nickname: z.string().optional().default(""),
   gstin: z.string().optional().default(""),
   panNo: z.string().optional().default(""),
   address: z.string().optional().default(""),

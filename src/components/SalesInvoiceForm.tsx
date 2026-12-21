@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Party } from "@prisma/client";
-import { formatINR } from "@/lib/format";
+import { formatINR, partyLabel } from "@/lib/format";
 import { warnOnSyncFailure } from "@/lib/syncWarning";
 
 const GST_RATE = 0.18;
@@ -136,11 +136,12 @@ export default function SalesInvoiceForm({
     setDueDate(d.toISOString().slice(0, 10));
   }, [date]);
 
-  const selectedClientName = clientList.find((c) => c.id === clientId)?.name || "";
+  const selectedClient = clientList.find((c) => c.id === clientId);
+  const selectedClientName = selectedClient ? partyLabel(selectedClient) : "";
   const filteredClients = useMemo(() => {
     const q = clientQuery.trim().toLowerCase();
     if (!q) return clientList;
-    return clientList.filter((c) => c.name.toLowerCase().includes(q));
+    return clientList.filter((c) => c.name.toLowerCase().includes(q) || (c.nickname?.toLowerCase().includes(q) ?? false));
   }, [clientList, clientQuery]);
 
   // Pre-fills the "email after saving" address from whichever client is selected, same as
@@ -325,7 +326,8 @@ export default function SalesInvoiceForm({
                       c.id === clientId ? "bg-brand-light text-brand font-medium" : "text-slate-700"
                     }`}
                   >
-                    {c.name}
+                    {partyLabel(c)}
+                    {c.nickname && <span className="text-slate-400"> ({c.name})</span>}
                   </button>
                 ))}
                 {filteredClients.length === 0 && (
@@ -502,7 +504,8 @@ export default function SalesInvoiceForm({
                   <option value="">Pick existing creator…</option>
                   {creatorParties.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {partyLabel(p)}
+                      {p.nickname ? ` (${p.name})` : ""}
                     </option>
                   ))}
                 </select>

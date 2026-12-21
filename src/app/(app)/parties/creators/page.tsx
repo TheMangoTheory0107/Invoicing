@@ -42,8 +42,9 @@ export default async function CreatorsPage() {
                 <tr key={c.id} className="border-t border-slate-100 hover:bg-slate-50">
                   <td className="px-4 py-2">
                     <Link href={`/parties/creators/${c.id}`} className="text-brand hover:underline font-medium">
-                      {c.name}
+                      {c.nickname || c.name}
                     </Link>
+                    {c.nickname && <div className="text-xs text-slate-400">{c.name}</div>}
                   </td>
                   <td className="px-4 py-2 text-slate-500">{c.pageHandle || "—"}</td>
                   <td className="px-4 py-2 text-slate-500">{c.gstin || "—"}</td>

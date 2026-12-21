@@ -31,6 +31,7 @@ export default function PartyForm({
   const router = useRouter();
   const [form, setForm] = useState({
     name: party?.name || "",
+    nickname: party?.nickname || "",
     gstin: party?.gstin || "",
     panNo: party?.panNo || "",
     address: party?.address || "",
@@ -95,7 +96,18 @@ export default function PartyForm({
   return (
     <form onSubmit={onSubmit} className="bg-white border border-slate-200 rounded-lg p-6 space-y-6 max-w-2xl">
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Name" value={form.name} onChange={(e) => set("name", e.target.value)} required />
+        <Field label="Name (registered)" value={form.name} onChange={(e) => set("name", e.target.value)} required />
+        <label className="block">
+          <span className="block text-xs font-medium text-slate-600 mb-1">
+            Nickname <span className="font-normal text-slate-400">— shown instead of the registered name everywhere except on the printed invoice/bill</span>
+          </span>
+          <input
+            value={form.nickname}
+            onChange={(e) => set("nickname", e.target.value)}
+            placeholder="e.g. a brand/channel name that's easier to remember"
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+          />
+        </label>
         <Field label="GSTIN" value={form.gstin} onChange={(e) => set("gstin", e.target.value)} />
         <Field label="PAN" value={form.panNo} onChange={(e) => set("panNo", e.target.value)} />
         <Field label="Phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
