@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
 import { extractPurchaseBill, GeminiExtractError } from "@/lib/geminiExtract";
 import { detectPurchaseBillFileKind, mimeTypeForKind } from "@/lib/purchaseBillFileType";
+import { checkBilledToEntity } from "@/lib/billedToCheck";
 import { xlsxBufferToText, csvBufferToText, docxBufferToText } from "@/lib/purchaseBillTextExtract";
 
 // Gemini can take a while on a PDF, especially on a newly-released model under heavy load —
@@ -111,7 +112,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ extracted, matchedCreatorId: matched?.id || null, possibleDuplicate });
+    const billedToCheck = checkBilledToEntity(extracted, settings.gstin, settings.companyName);
+
+    return NextResponse.json({ extracted, matchedCreatorId: matched?.id || null, possibleDuplicate, billedToCheck });
   } catch (err) {
     const message = err instanceof GeminiExtractError ? err.message : "Could not read that file.";
     return NextResponse.json({ error: message }, { status: 400 });

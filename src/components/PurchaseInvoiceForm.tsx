@@ -30,6 +30,8 @@ export interface PurchaseInvoiceInitial {
   notes: string;
   vendorInvoiceNumber: string;
   hasSourcePdf?: boolean;
+  billedToMismatch?: boolean;
+  billedToDetected?: string | null;
   lineItems: LineItemRow[];
 }
 
@@ -71,6 +73,10 @@ export default function PurchaseInvoiceForm({
   const [autoCreatedVendor, setAutoCreatedVendor] = useState<string | null>(null);
   const [possibleDuplicate, setPossibleDuplicate] = useState<{ id: string; number: string; vendorInvoiceNumber: string | null } | null>(null);
   const [sourcePdfFile, setSourcePdfFile] = useState<File | null>(null);
+  // Carries forward unchanged on a normal edit (no new file read) — only a fresh extraction
+  // below overwrites it, same convention as hasSourcePdf.
+  const [billedToMismatch, setBilledToMismatch] = useState(initial?.billedToMismatch ?? false);
+  const [billedToDetected, setBilledToDetected] = useState<string | null>(initial?.billedToDetected ?? null);
 
   async function createCreator() {
     if (!newCreatorName.trim()) {
@@ -117,7 +123,14 @@ export default function PurchaseInvoiceForm({
     const formData = new FormData();
     formData.append("file", file);
     let res: Response;
-    let data: { error?: string } | { extracted: ExtractedPurchaseBill; matchedCreatorId: string | null; possibleDuplicate: { id: string; number: string; vendorInvoiceNumber: string | null } | null };
+    let data:
+      | { error?: string }
+      | {
+          extracted: ExtractedPurchaseBill;
+          matchedCreatorId: string | null;
+          possibleDuplicate: { id: string; number: string; vendorInvoiceNumber: string | null } | null;
+          billedToCheck: { mismatch: boolean; detected: string | null };
+        };
     try {
       res = await fetch("/api/invoices/purchase/extract", { method: "POST", body: formData });
       data = await res.json();
@@ -132,8 +145,10 @@ export default function PurchaseInvoiceForm({
       return;
     }
 
-    const { extracted, matchedCreatorId, possibleDuplicate: dup } = data;
+    const { extracted, matchedCreatorId, possibleDuplicate: dup, billedToCheck } = data;
     if (dup) setPossibleDuplicate(dup);
+    setBilledToMismatch(billedToCheck.mismatch);
+    setBilledToDetected(billedToCheck.detected);
     if (matchedCreatorId) {
       setCreatorId(matchedCreatorId);
     } else if (extracted.vendorName) {
@@ -214,6 +229,8 @@ export default function PurchaseInvoiceForm({
       notes,
       vendorInvoiceNumber,
       hasSourcePdf: isEdit ? !!initial?.hasSourcePdf : !!sourcePdfFile,
+      billedToMismatch,
+      billedToDetected,
     };
 
     const url = isEdit ? `/api/invoices/${initial!.id}` : "/api/invoices/purchase";
@@ -278,6 +295,12 @@ export default function PurchaseInvoiceForm({
           {autoCreatedVendor && (
             <p className="text-xs text-emerald-600 mt-2">
               No existing creator matched — added &quot;{autoCreatedVendor}&quot; as a new creator automatically.
+            </p>
+          )}
+          {billedToMismatch && (
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 mt-2">
+              This bill is addressed to <strong>{billedToDetected}</strong>, not our usual billing
+              entity — ask the creator to reissue it before paying, or save anyway and fix it later.
             </p>
           )}
         </section>

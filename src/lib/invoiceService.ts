@@ -335,6 +335,12 @@ export async function createPurchaseInvoice(
       linkedSalesInvoiceId: input.linkedSalesInvoiceId,
       vendorInvoiceNumber: input.vendorInvoiceNumber || null,
       hasSourcePdf: input.hasSourcePdf,
+      billedToMismatch: input.billedToMismatch,
+      billedToDetected: input.billedToDetected || null,
+      // hasSourcePdf is only ever true when a real bill was actually read (manual upload or
+      // auto-ingest), which is exactly when the billed-to check has something to look at — so
+      // it doubles as "has this invoice been checked" with no separate flag needed.
+      billedToCheckedAt: input.hasSourcePdf ? new Date() : null,
       lineItems: { create: input.lineItems.map((li, i) => ({ ...li, sortOrder: i })) },
     },
   });
@@ -407,6 +413,12 @@ export async function updatePurchaseInvoice(id: string, input: PurchaseInvoiceIn
         notes: input.notes,
         vendorInvoiceNumber: input.vendorInvoiceNumber || null,
         hasSourcePdf: input.hasSourcePdf,
+        // Callers must carry the right value here same as hasSourcePdf: a normal edit (no new
+        // file) passes through the invoice's existing billedToMismatch/billedToDetected
+        // unchanged (see PurchaseInvoiceInitial), while "Replace it with this one" passes the
+        // freshly recomputed check from the newly re-read file.
+        billedToMismatch: input.billedToMismatch,
+        billedToDetected: input.billedToDetected || null,
         lineItems: { create: input.lineItems.map((li, i) => ({ ...li, sortOrder: i })) },
       },
     }),
@@ -478,6 +490,7 @@ export async function generatePurchaseBillsFromSalesInvoice(salesInvoiceId: stri
       reimbursements: 0,
       vendorInvoiceNumber: "",
       hasSourcePdf: false,
+      billedToMismatch: false,
       lineItems: [
         {
           description: `Payout for ${sales.number}${sales.collaborationBrand ? ` — ${sales.collaborationBrand}` : ""}`,

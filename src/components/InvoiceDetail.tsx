@@ -23,6 +23,8 @@ export interface InvoiceDetailData {
   totalAmount: number;
   pdfPath: string | null;
   hasSourcePdf?: boolean;
+  billedToMismatch?: boolean;
+  billedToDetected?: string | null;
   vendorInvoiceNumber?: string | null;
   poNumber?: string | null;
   collaborationBrand: string | null;
@@ -192,6 +194,14 @@ export default function InvoiceDetail({ data }: { data: InvoiceDetailData }) {
 
   return (
     <div className="space-y-6 pb-16">
+      {data.type === "PURCHASE" && data.billedToMismatch && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-sm px-4 py-3">
+          <strong>Billed to the wrong entity.</strong> This bill is addressed to{" "}
+          <strong>{data.billedToDetected}</strong>, not our usual billing entity — ask{" "}
+          {data.partyName} to reissue it, then update or replace this bill once you have the
+          corrected one.
+        </div>
+      )}
       <div className="flex items-center gap-3">
         <StatusBadge status={effectiveStatus} />
         {!isCancelled && balance > 0.01 && (

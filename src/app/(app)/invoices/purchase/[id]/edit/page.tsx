@@ -34,6 +34,8 @@ export default async function EditPurchaseInvoicePage({ params }: { params: { id
             notes: invoice.notes || "",
             vendorInvoiceNumber: invoice.vendorInvoiceNumber || "",
             hasSourcePdf: invoice.hasSourcePdf,
+            billedToMismatch: invoice.billedToMismatch,
+            billedToDetected: invoice.billedToDetected,
             lineItems: invoice.lineItems.map((li) => ({
               description: li.description,
               link1: li.link1 || "",

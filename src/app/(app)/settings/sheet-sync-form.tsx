@@ -61,6 +61,13 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
   const [formSyncing, setFormSyncing] = useState(false);
   const [formSyncLooping, setFormSyncLooping] = useState(false);
   const formSyncStopRef = useRef(false);
+  const [billedToRecheckLooping, setBilledToRecheckLooping] = useState(false);
+  const billedToRecheckStopRef = useRef(false);
+  const [billedToRecheckResult, setBilledToRecheckResult] = useState<
+    | { ok: true; checked: number; mismatchesFound: number; skippedNoFile: number; errors: string[]; rounds: number }
+    | { ok: false; error: string }
+    | null
+  >(null);
   const [formSyncResult, setFormSyncResult] = useState<
     | { ok: true; checked: number; created: number; matchedExisting: number; flagged: number; errors: string[]; rounds?: number }
     | { ok: false; error: string }
@@ -257,6 +264,45 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
       }
     } finally {
       setFormSyncLooping(false);
+    }
+  }
+
+  // One-time sweep over Purchase bills created before this check existed. Each round re-reads
+  // a handful of bills through Gemini (bounded by the server's own per-run budget), so a
+  // backlog of ~100 old bills takes several rounds — looped the same way as the form-sync
+  // backlog catch-up above, and safe to stop/resume any time since every bill is only ever
+  // re-checked once (billedToCheckedAt).
+  async function onBilledToRecheckAll() {
+    setBilledToRecheckLooping(true);
+    billedToRecheckStopRef.current = false;
+    setBilledToRecheckResult(null);
+    const totals = { checked: 0, mismatchesFound: 0, skippedNoFile: 0, errors: [] as string[] };
+    let rounds = 0;
+    try {
+      while (rounds < 100 && !billedToRecheckStopRef.current) {
+        rounds++;
+        let res: Response;
+        let data: { attempted: boolean; ok: boolean; checked: number; mismatchesFound: number; skippedNoFile: number; remaining: number; errors: string[] } | { error: string };
+        try {
+          res = await fetch("/api/settings/purchase-bills/billed-to-recheck", { method: "POST" });
+          data = await res.json();
+        } catch {
+          setBilledToRecheckResult({ ok: false, error: "Could not reach the server — check your connection and try again." });
+          return;
+        }
+        if (!res.ok || !("attempted" in data) || !data.ok) {
+          setBilledToRecheckResult({ ok: false, error: ("error" in data && data.error) || ("errors" in data && data.errors[0]) || "Could not run the check." });
+          return;
+        }
+        totals.checked += data.checked;
+        totals.mismatchesFound += data.mismatchesFound;
+        totals.skippedNoFile += data.skippedNoFile;
+        totals.errors.push(...data.errors);
+        setBilledToRecheckResult({ ok: true, ...totals, rounds });
+        if (data.remaining <= 0) break;
+      }
+    } finally {
+      setBilledToRecheckLooping(false);
     }
   }
 
@@ -706,6 +752,69 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
               </>
             ) : (
               formSyncResult.error
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-slate-100 pt-4">
+        <h3 className="text-sm font-semibold text-slate-800">Billed to the wrong entity</h3>
+        <p className="text-xs text-slate-500 mt-1">
+          Every newly-read Purchase bill (manual upload, bulk upload, or the creator form above)
+          is automatically checked against who it&apos;s actually addressed/billed to, in case a
+          creator bills the wrong one of this business&apos;s entities by mistake — flagged on the
+          bill itself if so, never blocked. This is a one-time sweep for bills created{" "}
+          <strong>before</strong> that check existed: re-reads each one&apos;s originally uploaded
+          file through Gemini just to check who it was billed to. A bill with no stored original
+          file can&apos;t be checked this way and is skipped. Safe to re-run any time — a bill
+          already checked is never re-read.
+        </p>
+        <div className="flex items-center gap-3 mt-3">
+          {billedToRecheckLooping ? (
+            <button
+              type="button"
+              onClick={() => {
+                billedToRecheckStopRef.current = true;
+              }}
+              className="rounded-md border border-slate-300 text-sm font-medium px-4 py-2 hover:bg-slate-50"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onBilledToRecheckAll}
+              disabled={!form.serviceAccountJson}
+              className="rounded-md border border-slate-300 text-sm font-medium px-4 py-2 hover:bg-slate-50 disabled:opacity-60"
+            >
+              Check past Purchase bills now
+            </button>
+          )}
+          <span className="text-xs text-slate-400">Needs a Gemini API key, set further up in Settings.</span>
+        </div>
+        {billedToRecheckResult && (
+          <div
+            className={`rounded-md px-3 py-2 text-sm mt-2 ${
+              billedToRecheckResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+            }`}
+          >
+            {billedToRecheckResult.ok ? (
+              <>
+                {billedToRecheckLooping && "Still going… "}
+                {billedToRecheckResult.rounds > 1 ? `Over ${billedToRecheckResult.rounds} rounds — ` : ""}
+                Checked {billedToRecheckResult.checked} bill(s), found {billedToRecheckResult.mismatchesFound}{" "}
+                billed to the wrong entity. Skipped {billedToRecheckResult.skippedNoFile} with no stored original
+                file to check.
+                {billedToRecheckResult.errors.length > 0 && (
+                  <ul className="list-disc list-inside mt-1">
+                    {billedToRecheckResult.errors.map((e, i) => (
+                      <li key={i}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              billedToRecheckResult.error
             )}
           </div>
         )}

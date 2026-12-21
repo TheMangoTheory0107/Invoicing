@@ -35,6 +35,12 @@ export interface ExtractedPurchaseBill {
   reimbursements: number;
   totalAmount: number;
   lineItems: { description: string; qty: number; rate: number; amount: number }[];
+  // Whichever of our own two entities the bill is actually addressed/billed to — this business
+  // operates both a proprietorship and an LLP at the same address, and a creator occasionally
+  // still bills the old proprietorship by mistake. Empty string if the "billed to" / "invoice
+  // to" party on the document isn't identifiable.
+  billedToName: string;
+  billedToGstin: string;
 }
 
 const SCHEMA = {
@@ -59,6 +65,8 @@ const SCHEMA = {
       description: "A separate product/material cost being reimbursed, not part of the taxable fee — 0 if none mentioned",
     },
     totalAmount: { type: "NUMBER" },
+    billedToName: { type: "STRING", description: "The name of the party this bill is addressed/billed to (\"Bill To\" / \"Invoice To\"), not the vendor" },
+    billedToGstin: { type: "STRING", description: "The GSTIN of the party this bill is addressed/billed to, if stated" },
     lineItems: {
       type: "ARRAY",
       items: {
@@ -83,6 +91,7 @@ const PROMPT = `This document is a tax invoice/bill sent to us by a vendor (a co
 - Dates must be formatted YYYY-MM-DD. If a due date isn't stated, use an empty string.
 - lineItems should list each billed item/service with its description, quantity, rate, and amount — if the invoice has no item-level breakdown, return a single line item summarizing the whole bill with qty 1 and rate/amount equal to billAmount.
 - Also look for the vendor's own bank payment details, often in a footer or a "Payment Details" / "Bank Details" box: account holder name, bank name, account number, IFSC code, and UPI ID. Extract whichever of these are present.
+- Also extract who the bill is addressed/billed TO — usually a "Bill To" / "Invoice To" / "Billed To" section near the top, separate from the vendor's own details. Extract its name as billedToName and its GSTIN as billedToGstin. This is us (the business being billed), not the vendor — do not confuse the two.
 - If a field genuinely isn't present anywhere on the document, use an empty string (for text fields) or 0 (for numbers) rather than guessing.`;
 
 export type PurchaseBillSource =

@@ -40,6 +40,8 @@ export default async function PurchaseInvoiceDetailPage({ params }: { params: { 
             totalAmount: toNumber(invoice.totalAmount),
             pdfPath: invoice.pdfPath,
             hasSourcePdf: invoice.hasSourcePdf,
+            billedToMismatch: invoice.billedToMismatch,
+            billedToDetected: invoice.billedToDetected,
             vendorInvoiceNumber: invoice.vendorInvoiceNumber,
             collaborationBrand: null,
             partyName: invoice.creator?.name || "—",

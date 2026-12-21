@@ -74,6 +74,30 @@ export async function downloadDriveFileAsUser(params: {
   }
 }
 
+// Downloads a file the service account itself already has access to (it uploaded the file
+// directly, or it's inside a folder shared with it) — unlike downloadDriveFileAsUser, this
+// needs no domain-wide delegation/impersonation, since it's not reading from someone else's own
+// Drive. Used to re-fetch a Purchase bill's original uploaded file for the billed-to-entity
+// recheck sweep.
+export async function downloadDriveFile(
+  serviceAccountJson: string,
+  fileId: string
+): Promise<{ buffer: Buffer; mimeType: string; name: string }> {
+  const drive = getDriveClient(serviceAccountJson);
+  try {
+    const meta = await drive.files.get({ fileId, fields: "name, mimeType", supportsAllDrives: true });
+    const res = await drive.files.get({ fileId, alt: "media", supportsAllDrives: true }, { responseType: "arraybuffer" });
+    return {
+      buffer: Buffer.from(res.data as ArrayBuffer),
+      mimeType: meta.data.mimeType || "application/octet-stream",
+      name: meta.data.name || "file",
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new DriveSyncError(`Could not download this file from Drive. (${message})`);
+  }
+}
+
 async function findOrCreateFolder(
   drive: ReturnType<typeof getDriveClient>,
   name: string,

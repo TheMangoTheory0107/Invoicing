@@ -140,6 +140,17 @@ model Invoice {
   // auto-created from, if any — lets the form-ingest sync tell "already handled" apart from
   // "new", without needing to re-read the sheet's own row coloring back.
   formSubmissionFileId String? @unique
+  // This business operates two legal entities (a proprietorship and an LLP) sharing the same
+  // address, but only invoices as the LLP now — a creator occasionally still bills the old
+  // proprietorship by mistake. billedToMismatch is set the moment a bill is read (extraction,
+  // not a later audit) if the GSTIN/name it's actually addressed to doesn't match Settings'
+  // own GSTIN; the bill is still created either way, just flagged for a human to get the
+  // creator to reissue it correctly. billedToCheckedAt marks that this check has already run
+  // (even when it found nothing wrong), so the one-time sweep over older bills never re-checks
+  // the same invoice twice.
+  billedToMismatch  Boolean   @default(false)
+  billedToDetected  String?
+  billedToCheckedAt DateTime?
 
   linkedSalesInvoiceId String? // for PURCHASE invoices generated from a SALES invoice
 

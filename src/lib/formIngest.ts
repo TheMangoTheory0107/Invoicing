@@ -10,6 +10,7 @@ import { syncOriginalBillToDrive } from "@/lib/driveSync";
 import { createPurchaseInvoice } from "@/lib/invoiceService";
 import { sendPlainEmail } from "@/lib/email";
 import { parseFlexibleDate } from "@/lib/importRegister";
+import { checkBilledToEntity } from "@/lib/billedToCheck";
 
 // Only this many brand-new bills get Gemini-extracted per run — each one can take up to ~45s
 // (the extraction's own retry/fallback chain), and this has to fit inside the serverless
@@ -332,6 +333,8 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
         if (duplicate) throw new Error(`Looks like a duplicate — ${creator.name} already has an invoice numbered "${vendorInvoiceNumber}" on file.`);
       }
 
+      const billedToCheck = checkBilledToEntity(extracted, settings.gstin, settings.companyName);
+
       const { invoice } = await createPurchaseInvoice({
         creatorId: creator.id,
         date: extracted.invoiceDate || new Date().toISOString().slice(0, 10),
@@ -341,6 +344,8 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
         reimbursements: extracted.reimbursements || 0,
         vendorInvoiceNumber: vendorInvoiceNumber || rowInvoiceNumber || "",
         hasSourcePdf: true,
+        billedToMismatch: billedToCheck.mismatch,
+        billedToDetected: billedToCheck.detected,
         notes: "",
         termsAndConditions: settings.termsAndConditions,
         lineItems:
@@ -383,6 +388,18 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
           columnIndex: statusCol,
           value: `Created ${invoice.number}, but filing to Drive failed: ${driveResult.error || "unknown error"}`,
         }).catch(() => {});
+      } else if (billedToCheck.mismatch) {
+        // Same "informational, not a flag" treatment as a Drive failure above — the bill is
+        // created either way, this just needs a human to get the creator to reissue it
+        // correctly, not a retry.
+        await writeStatusCell({
+          serviceAccountJson: config.serviceAccountJson,
+          spreadsheetId: config.formResponsesSpreadsheetId,
+          sheetName,
+          rowIndex: row.rowIndex,
+          columnIndex: statusCol,
+          value: `Created ${invoice.number}, but billed to ${billedToCheck.detected} instead of ${settings.companyName} — ask ${creator.name} to reissue it.`,
+        }).catch(() => {});
       }
 
       await colorSheetRow({
@@ -401,7 +418,7 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
           fromName: settings.companyName,
           to: settings.emailFromAddress,
           subject: `New Purchase bill auto-added: ${invoice.number} — ${creator.name}`,
-          html: `<p>A new Purchase bill was auto-created from a form submission.</p><p><strong>${creator.name}</strong> — ${invoice.number} — ₹${toNumber(invoice.totalAmount).toLocaleString("en-IN")}</p>${driveFailed ? `<p style="color:#b45309">The original file could not be filed to Drive: ${driveResult.error || "unknown error"}. Re-upload it from the invoice page.</p>` : ""}`,
+          html: `<p>A new Purchase bill was auto-created from a form submission.</p><p><strong>${creator.name}</strong> — ${invoice.number} — ₹${toNumber(invoice.totalAmount).toLocaleString("en-IN")}</p>${driveFailed ? `<p style="color:#b45309">The original file could not be filed to Drive: ${driveResult.error || "unknown error"}. Re-upload it from the invoice page.</p>` : ""}${billedToCheck.mismatch ? `<p style="color:#b45309">This bill was addressed to ${billedToCheck.detected}, not ${settings.companyName} — ask ${creator.name} to reissue it, then fix this entry.</p>` : ""}`,
         }).catch(() => {});
       }
 

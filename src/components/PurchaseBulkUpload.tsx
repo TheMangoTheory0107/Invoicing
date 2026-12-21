@@ -17,7 +17,12 @@ interface FileEntry {
   amount?: number;
   // Only set when status is "duplicate" — everything needed to replace the existing invoice
   // with this upload instead, without re-reading the file or calling Gemini again.
-  pendingReplace?: { file: File; creatorId: string; extracted: ExtractedPurchaseBill };
+  pendingReplace?: {
+    file: File;
+    creatorId: string;
+    extracted: ExtractedPurchaseBill;
+    billedToCheck: { mismatch: boolean; detected: string | null };
+  };
 }
 
 function buildLineItems(extracted: ExtractedPurchaseBill) {
@@ -54,7 +59,7 @@ async function processOne(file: File, update: (patch: Partial<FileEntry>) => voi
     return;
   }
 
-  const { extracted, matchedCreatorId, possibleDuplicate } = extractData;
+  const { extracted, matchedCreatorId, possibleDuplicate, billedToCheck } = extractData;
   update({ vendorName: extracted.vendorName, amount: extracted.totalAmount });
 
   if (possibleDuplicate) {
@@ -64,7 +69,7 @@ async function processOne(file: File, update: (patch: Partial<FileEntry>) => voi
       message: `Already recorded as ${possibleDuplicate.number} (their #${possibleDuplicate.vendorInvoiceNumber}) — not saved again.`,
       // possibleDuplicate is only ever set once a creator has already been matched, so
       // matchedCreatorId is guaranteed here — nothing left to resolve if this gets replaced.
-      pendingReplace: { file, creatorId: matchedCreatorId, extracted },
+      pendingReplace: { file, creatorId: matchedCreatorId, extracted, billedToCheck },
     });
     return;
   }
@@ -116,6 +121,8 @@ async function processOne(file: File, update: (patch: Partial<FileEntry>) => voi
       notes: "",
       vendorInvoiceNumber: extracted.invoiceNumber || "",
       hasSourcePdf: true,
+      billedToMismatch: billedToCheck.mismatch,
+      billedToDetected: billedToCheck.detected,
     }),
   });
   const invoiceData = await createInvoiceRes.json();
@@ -133,7 +140,11 @@ async function processOne(file: File, update: (patch: Partial<FileEntry>) => voi
   sourceForm.append("file", file);
   await fetch(`/api/invoices/${invoiceId}/upload-source-pdf`, { method: "POST", body: sourceForm });
 
-  update({ status: "done", invoiceId });
+  update({
+    status: "done",
+    invoiceId,
+    message: billedToCheck.mismatch ? `Billed to ${billedToCheck.detected}, not our usual entity — check before paying.` : undefined,
+  });
 }
 
 export default function PurchaseBulkUpload() {
@@ -175,7 +186,7 @@ export default function PurchaseBulkUpload() {
   async function replaceExisting(key: string) {
     const entry = files.find((f) => f.key === key);
     if (!entry?.pendingReplace || !entry.invoiceId) return;
-    const { file, creatorId, extracted } = entry.pendingReplace;
+    const { file, creatorId, extracted, billedToCheck } = entry.pendingReplace;
     const invoiceId = entry.invoiceId;
     const update = (patch: Partial<FileEntry>) => setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
 
@@ -195,6 +206,8 @@ export default function PurchaseBulkUpload() {
         notes: "",
         vendorInvoiceNumber: extracted.invoiceNumber || "",
         hasSourcePdf: true,
+        billedToMismatch: billedToCheck.mismatch,
+        billedToDetected: billedToCheck.detected,
       }),
     });
     if (!putRes.ok) {
@@ -208,7 +221,10 @@ export default function PurchaseBulkUpload() {
     sourceForm.append("file", file);
     await fetch(`/api/invoices/${invoiceId}/upload-source-pdf`, { method: "POST", body: sourceForm });
 
-    update({ status: "done", message: undefined });
+    update({
+      status: "done",
+      message: billedToCheck.mismatch ? `Billed to ${billedToCheck.detected}, not our usual entity — check before paying.` : undefined,
+    });
   }
 
   return (
@@ -260,6 +276,7 @@ export default function PurchaseBulkUpload() {
                   )}
                   {f.status === "error" && <div className="text-xs text-red-600 mt-0.5">{f.message}</div>}
                   {f.status === "duplicate" && <div className="text-xs text-amber-600 mt-0.5">{f.message}</div>}
+                  {f.status === "done" && f.message && <div className="text-xs text-amber-600 mt-0.5">{f.message}</div>}
                 </div>
                 <div className="shrink-0">
                   {f.status === "pending" && <span className="text-xs text-slate-400">Waiting…</span>}

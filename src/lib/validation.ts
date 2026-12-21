@@ -71,6 +71,10 @@ export const purchaseInvoiceSchema = z.object({
   linkedSalesInvoiceId: z.string().optional().nullable(),
   vendorInvoiceNumber: z.string().optional().default(""),
   hasSourcePdf: z.boolean().optional().default(false),
+  // Set right after extraction (manual upload or auto-ingest) if the bill was addressed to the
+  // wrong one of this business's two entities — see src/lib/billedToCheck.ts.
+  billedToMismatch: z.boolean().optional().default(false),
+  billedToDetected: z.string().optional().nullable(),
 });
 
 export type SalesInvoiceInput = z.infer<typeof salesInvoiceSchema>;
