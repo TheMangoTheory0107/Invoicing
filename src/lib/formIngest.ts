@@ -12,12 +12,14 @@ import { sendPlainEmail } from "@/lib/email";
 import { parseFlexibleDate } from "@/lib/importRegister";
 import { checkBilledToEntity } from "@/lib/billedToCheck";
 
-// Only this many brand-new bills get Gemini-extracted per run — each one can take up to ~45s
-// (the extraction's own retry/fallback chain), and this has to fit inside the serverless
-// function's 60s timeout, so even 2 worst-case extractions back to back can time the whole
-// request out. Anything beyond this count on a given run just waits for the next one (or the
-// next manual "Check now" click, which is cheap to repeat).
-const MAX_NEW_PER_RUN = 1;
+// Only this many brand-new bills get Gemini-extracted per run. Each one is a slow network call
+// (up to ~45s through the extraction's own retry/fallback chain), but they're all downloaded and
+// extracted CONCURRENTLY (see downloadAndExtractRow / Promise.allSettled below) rather than one
+// after another, so the whole batch costs roughly as much wall-clock time as a single one would —
+// not MAX_NEW_PER_RUN times as much. That's what keeps this safely inside the serverless
+// function's 60s timeout even at this budget. Anything beyond this count on a given run just
+// waits for the next one (or the next manual "Check now" click, which is cheap to repeat).
+const MAX_NEW_PER_RUN = 5;
 // Loose amount match tolerance (rupees) when reconciling a sheet row against an invoice that's
 // already in the app but wasn't created from this form — rounding differences only.
 const AMOUNT_TOLERANCE = 2;
@@ -80,6 +82,59 @@ async function matchOrCreateCreator(vendorName: string, extracted: Awaited<Retur
   });
 }
 
+interface PendingNewRow {
+  row: { rowIndex: number; values: string[]; alreadyGreen: boolean };
+  fileId: string;
+  rowDisplayName: string;
+  rowInvoiceNumber: string;
+}
+
+// The slow, purely-network part of processing a brand-new row — downloading the attachment and
+// running it through Gemini — pulled out so a batch of these can be kicked off concurrently
+// (Promise.allSettled in syncFormResponses) instead of one at a time. Everything after this
+// (matching/creating the creator, creating the invoice, filing to Drive, writing to the sheet)
+// stays sequential, since those are fast DB/API writes where two rows running at once could race
+// (e.g. two brand-new bills from the same not-yet-seen creator both trying to create that Party).
+async function downloadAndExtractRow(
+  item: PendingNewRow,
+  config: { serviceAccountJson: string; formResponsesImpersonate: string },
+  settings: { geminiApiKey: string; geminiModel: string }
+) {
+  const file = await downloadDriveFileAsUser({
+    serviceAccountJson: config.serviceAccountJson,
+    impersonate: config.formResponsesImpersonate,
+    fileId: item.fileId,
+  });
+  const detected = detectPurchaseBillFileKind(file.name, file.mimeType);
+  if ("error" in detected) throw new Error(detected.error);
+  const resolvedMimeType = mimeTypeForKind(detected.kind, file.mimeType, file.name);
+
+  const extracted =
+    detected.kind === "pdf"
+      ? await extractPurchaseBill({ kind: "pdf", buffer: file.buffer }, settings.geminiApiKey, settings.geminiModel)
+      : detected.kind === "image"
+      ? await extractPurchaseBill(
+          { kind: "image", buffer: file.buffer, mimeType: resolvedMimeType },
+          settings.geminiApiKey,
+          settings.geminiModel
+        )
+      : await extractPurchaseBill(
+          {
+            kind: "text",
+            content:
+              detected.kind === "xlsx"
+                ? await xlsxBufferToText(file.buffer)
+                : detected.kind === "docx"
+                ? await docxBufferToText(file.buffer)
+                : csvBufferToText(file.buffer),
+          },
+          settings.geminiApiKey,
+          settings.geminiModel
+        );
+
+  return { file, detected, resolvedMimeType, extracted };
+}
+
 // Auto-ingests a creator bill-submission Google Form: for each response row with an "Invoice
 // Copy" attachment, either recognizes it as a bill already in the app (and just marks the row
 // green), or downloads the attachment, runs it through the same Gemini extraction the manual
@@ -112,6 +167,7 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
   let flagged = 0;
   let remaining = 0;
   let newProcessedThisRun = 0;
+  const pendingNew: PendingNewRow[] = [];
 
   let sheet;
   try {
@@ -261,46 +317,67 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
     if (row.values[statusCol]?.trim()) continue;
 
     // Brand new — needs Gemini. Budget-limited per run; anything past the budget is genuinely
-    // still pending (not failed), so a multi-round catch-up knows there's more to do.
+    // still pending (not failed), so a multi-round catch-up knows there's more to do. The
+    // actual download+extraction is deferred to the concurrent batch below rather than done
+    // here inline.
     if (newProcessedThisRun >= MAX_NEW_PER_RUN) {
       remaining++;
       continue;
     }
     newProcessedThisRun++;
+    pendingNew.push({ row, fileId, rowDisplayName, rowInvoiceNumber });
+  }
+
+  // Every queued row's download+Gemini extraction runs at once (see downloadAndExtractRow's own
+  // comment for why) — everything from here on, for each row in turn, is back to sequential.
+  const extractionResults = await Promise.allSettled(
+    pendingNew.map((item) => downloadAndExtractRow(item, config, settings))
+  );
+
+  for (let i = 0; i < pendingNew.length; i++) {
+    const { row, fileId, rowDisplayName, rowInvoiceNumber } = pendingNew[i];
+    const settled = extractionResults[i];
+
+    if (settled.status === "rejected") {
+      const err = settled.reason;
+      const message =
+        err instanceof GeminiExtractError || err instanceof DriveSyncError || err instanceof Error
+          ? err.message
+          : "Could not process this row.";
+      errors.push(`${rowDisplayName || `Row ${row.rowIndex + 1}`}: ${message}`);
+      flagged++;
+
+      // A transient failure (Gemini overloaded/rate-limited across every fallback model right
+      // now) gets another shot on the next run instead of being permanently flagged — the row
+      // is left uncolored and un-marked, same as a brand new row, so it's naturally retried
+      // within the next run's budget rather than needing a human to notice and clear the cell.
+      if (err instanceof GeminiExtractError && err.retryable) {
+        remaining++;
+        continue;
+      }
+
+      await colorSheetRow({
+        serviceAccountJson: config.serviceAccountJson,
+        spreadsheetId: config.formResponsesSpreadsheetId,
+        sheetId: sheet.sheetId,
+        rowIndex: row.rowIndex,
+        columnCount: sheet.headers.length,
+        color: "flag",
+      }).catch(() => {});
+      await writeStatusCell({
+        serviceAccountJson: config.serviceAccountJson,
+        spreadsheetId: config.formResponsesSpreadsheetId,
+        sheetName,
+        rowIndex: row.rowIndex,
+        columnIndex: statusCol,
+        value: message,
+      }).catch(() => {});
+      continue;
+    }
+
+    const { file, detected, resolvedMimeType, extracted } = settled.value;
 
     try {
-      const file = await downloadDriveFileAsUser({
-        serviceAccountJson: config.serviceAccountJson,
-        impersonate: config.formResponsesImpersonate,
-        fileId,
-      });
-      const detected = detectPurchaseBillFileKind(file.name, file.mimeType);
-      if ("error" in detected) throw new Error(detected.error);
-      const resolvedMimeType = mimeTypeForKind(detected.kind, file.mimeType, file.name);
-
-      const extracted =
-        detected.kind === "pdf"
-          ? await extractPurchaseBill({ kind: "pdf", buffer: file.buffer }, settings.geminiApiKey, settings.geminiModel)
-          : detected.kind === "image"
-          ? await extractPurchaseBill(
-              { kind: "image", buffer: file.buffer, mimeType: resolvedMimeType },
-              settings.geminiApiKey,
-              settings.geminiModel
-            )
-          : await extractPurchaseBill(
-              {
-                kind: "text",
-                content:
-                  detected.kind === "xlsx"
-                    ? await xlsxBufferToText(file.buffer)
-                    : detected.kind === "docx"
-                    ? await docxBufferToText(file.buffer)
-                    : csvBufferToText(file.buffer),
-              },
-              settings.geminiApiKey,
-              settings.geminiModel
-            );
-
       const creator = await matchOrCreateCreator(extracted.vendorName || rowDisplayName, extracted);
       if (!creator) throw new Error("Could not identify or create a creator for this bill.");
 
@@ -424,21 +501,16 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
 
       created++;
     } catch (err) {
+      // Extraction (the only step that can fail transiently via GeminiExtractError) already
+      // succeeded by this point — see the rejected-extraction branch above for that case — so
+      // anything thrown here (creator lookup, duplicate detection, invoice creation, Drive
+      // filing) is a genuine failure worth a human's attention, not a retry candidate.
       const message =
         err instanceof GeminiExtractError || err instanceof DriveSyncError || err instanceof Error
           ? err.message
           : "Could not process this row.";
       errors.push(`${rowDisplayName || `Row ${row.rowIndex + 1}`}: ${message}`);
       flagged++;
-
-      // A transient failure (Gemini overloaded/rate-limited across every fallback model right
-      // now) gets another shot on the next run instead of being permanently flagged — the row
-      // is left uncolored and un-marked, same as a brand new row, so it's naturally retried
-      // within the next run's budget rather than needing a human to notice and clear the cell.
-      if (err instanceof GeminiExtractError && err.retryable) {
-        remaining++;
-        continue;
-      }
 
       await colorSheetRow({
         serviceAccountJson: config.serviceAccountJson,
