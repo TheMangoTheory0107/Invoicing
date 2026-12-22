@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { syncOriginalBillToDrive } from "@/lib/driveSync";
+import { syncInvoiceToSheet } from "@/lib/sheetSync";
 import { detectPurchaseBillFileKind, mimeTypeForKind, extensionForKind } from "@/lib/purchaseBillFileType";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   if (driveSyncResult.link) {
     await prisma.invoice.update({ where: { id: invoice.id }, data: { pdfPath: driveSyncResult.link } });
+    // The Register sheet row for this bill was already written (with no link yet) when the
+    // invoice itself was created — re-synced now so its "Invoice Copy" column picks up the link
+    // without needing some unrelated later save (e.g. a payment) to trigger it.
+    const withPayments = await prisma.invoice.findUnique({
+      where: { id: invoice.id },
+      include: { creator: true, payments: true },
+    });
+    if (withPayments) await syncInvoiceToSheet(withPayments);
   }
 
   return NextResponse.json({ driveSyncResult });

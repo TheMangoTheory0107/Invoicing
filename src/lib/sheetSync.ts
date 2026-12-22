@@ -79,6 +79,7 @@ export async function syncInvoiceToSheet(invoice: InvoiceWithParties): Promise<S
           Balance: toNumber(invoice.totalAmount) - toNumber(invoice.amountPaid) - toNumber(invoice.tdsDeducted),
           "Payment History": paymentHistory(invoice),
           [REFERENCE_HEADER]: paymentReferences(invoice),
+          "Invoice Copy": invoice.pdfPath || "",
         },
         rowColor: rowColorForStatus(invoice.status),
       });
@@ -114,6 +115,7 @@ export async function syncInvoiceToSheet(invoice: InvoiceWithParties): Promise<S
           Balance: toNumber(invoice.totalAmount) - toNumber(invoice.amountPaid) - toNumber(invoice.tdsDeducted),
           "Payment History": paymentHistory(invoice),
           [REFERENCE_HEADER]: paymentReferences(invoice),
+          "Invoice Copy": invoice.pdfPath || "",
         },
         rowColor: rowColorForStatus(invoice.status),
       });
@@ -224,4 +226,61 @@ export async function backfillPaymentReferences(): Promise<PaymentReferenceBackf
     const message = err instanceof SheetSyncError ? err.message : "Could not read payment references.";
     return { ok: false, invoicesChecked, paymentsUpdated, error: message };
   }
+}
+
+const RESYNC_MAX_PER_RUN = 20;
+
+export interface ResyncAllResult {
+  attempted: boolean;
+  ok: boolean;
+  synced: number;
+  processed: number;
+  errors: string[];
+  remaining: number;
+}
+
+// One-time catch-up for every invoice raised before its Register row carried an "Invoice Copy"
+// link (or before Drive sync was even turned on) — re-runs the exact same upsert every save
+// already does, so each row picks up today's Drive link without needing to open and re-save
+// every invoice by hand. `offset` is how many invoices (oldest first) earlier rounds already
+// covered; the caller re-calls this with offset += the `processed` count this round returned,
+// until `remaining` is 0. Safe to call at any offset, any number of times — upsertRegisterRow
+// always just overwrites the same row with the same values.
+export async function resyncAllInvoicesToSheets(offset: number): Promise<ResyncAllResult> {
+  const config = await prisma.sheetSyncConfig.findUnique({ where: { id: 1 } });
+  if (!config || !config.enabled || !config.spreadsheetId || !config.serviceAccountJson) {
+    return {
+      attempted: false,
+      ok: false,
+      synced: 0,
+      processed: 0,
+      errors: ["Set up the spreadsheet ID and service account in Settings → Google Sheets & Drive sync first."],
+      remaining: 0,
+    };
+  }
+
+  const total = await prisma.invoice.count();
+  const batch = await prisma.invoice.findMany({
+    orderBy: { createdAt: "asc" },
+    skip: offset,
+    take: RESYNC_MAX_PER_RUN,
+    include: { client: true, creator: true, payments: true },
+  });
+
+  let synced = 0;
+  const errors: string[] = [];
+  for (const invoice of batch) {
+    const result = await syncInvoiceToSheet(invoice);
+    if (result.ok) synced++;
+    else errors.push(`${invoice.number}: ${result.error || "Could not sync."}`);
+  }
+
+  return {
+    attempted: true,
+    ok: true,
+    synced,
+    processed: batch.length,
+    errors,
+    remaining: Math.max(0, total - (offset + batch.length)),
+  };
 }

@@ -7,6 +7,7 @@ import { xlsxBufferToText, csvBufferToText, docxBufferToText } from "@/lib/purch
 import { extractDriveFileId, downloadDriveFileAsUser, DriveSyncError } from "@/lib/googleDrive";
 import { getFormResponseSheet, colorSheetRow, writeStatusCell, SheetSyncError } from "@/lib/googleSheets";
 import { syncOriginalBillToDrive } from "@/lib/driveSync";
+import { syncInvoiceToSheet } from "@/lib/sheetSync";
 import { createPurchaseInvoice } from "@/lib/invoiceService";
 import { sendPlainEmail } from "@/lib/email";
 import { parseFlexibleDate } from "@/lib/importRegister";
@@ -449,6 +450,11 @@ export async function syncFormResponses(): Promise<FormIngestSummary> {
       });
       if (driveResult.link) {
         await prisma.invoice.update({ where: { id: invoice.id }, data: { pdfPath: driveResult.link } });
+        // createPurchaseInvoice's own finalize() already synced this row once, before this
+        // file existed in Drive — re-synced now so the Register sheet's "Invoice Copy" column
+        // picks up the link right away instead of waiting for some unrelated later save.
+        invoice.pdfPath = driveResult.link;
+        await syncInvoiceToSheet(invoice);
       }
       // A real Drive failure here (not just "not configured") used to be completely silent —
       // the invoice still gets created and the row still turns green (that's the actual

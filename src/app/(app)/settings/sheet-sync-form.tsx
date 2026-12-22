@@ -73,6 +73,13 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
     | { ok: false; error: string }
     | null
   >(null);
+  const [resyncLooping, setResyncLooping] = useState(false);
+  const resyncStopRef = useRef(false);
+  const [resyncResult, setResyncResult] = useState<
+    | { ok: true; synced: number; errors: string[]; rounds: number }
+    | { ok: false; error: string }
+    | null
+  >(null);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -306,6 +313,48 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
     }
   }
 
+  // One-time sweep that re-syncs every existing invoice's Register row — used to backfill the
+  // "Invoice Copy" Drive link column onto invoices saved before it existed. Unlike the sweeps
+  // above, the server has no "already done" marker to resume from (a resync is always safe to
+  // repeat), so this one tracks its own offset client-side across rounds instead.
+  async function onResyncAll() {
+    setResyncLooping(true);
+    resyncStopRef.current = false;
+    setResyncResult(null);
+    const totals = { synced: 0, errors: [] as string[] };
+    let offset = 0;
+    let rounds = 0;
+    try {
+      while (rounds < 100 && !resyncStopRef.current) {
+        rounds++;
+        let res: Response;
+        let data: { attempted: boolean; ok: boolean; synced: number; processed: number; remaining: number; errors: string[] } | { error: string };
+        try {
+          res = await fetch("/api/settings/sheets/resync-all", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ offset }),
+          });
+          data = await res.json();
+        } catch {
+          setResyncResult({ ok: false, error: "Could not reach the server — check your connection and try again." });
+          return;
+        }
+        if (!res.ok || !("attempted" in data) || !data.ok) {
+          setResyncResult({ ok: false, error: ("error" in data && data.error) || ("errors" in data && data.errors[0]) || "Could not run the sync." });
+          return;
+        }
+        totals.synced += data.synced;
+        totals.errors.push(...data.errors);
+        setResyncResult({ ok: true, ...totals, rounds });
+        offset += data.processed;
+        if (data.remaining <= 0 || data.processed === 0) break;
+      }
+    } finally {
+      setResyncLooping(false);
+    }
+  }
+
   return (
     <form onSubmit={onSave} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
       <div>
@@ -499,6 +548,68 @@ export default function SheetSyncForm({ config }: { config: SheetSyncConfig }) {
             {refBackfillResult.ok
               ? `Checked ${refBackfillResult.invoicesChecked} invoice(s), updated ${refBackfillResult.paymentsUpdated} payment reference(s).`
               : refBackfillResult.error}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-slate-100 pt-4">
+        <h3 className="text-sm font-semibold text-slate-800">Invoice Copy (Drive link) in the Register sheets</h3>
+        <p className="text-xs text-slate-500 mt-1">
+          Add a column titled exactly <strong>Invoice Copy</strong> to each of the Sales,
+          Commission, and Purchase Register tabs above (same rule as the other columns here —
+          the app never creates sheet columns itself, your team adds it once). From then on,
+          every Sales, Purchase, or Commission invoice you save writes that invoice/bill&apos;s
+          own Drive link into this column automatically — click straight through to the filed
+          PDF from the sheet, no need to open the app first. Run the sweep below once to backfill
+          it onto every invoice you&apos;d already raised before adding the column.
+        </p>
+        <div className="flex items-center gap-3 mt-3">
+          {resyncLooping ? (
+            <button
+              type="button"
+              onClick={() => {
+                resyncStopRef.current = true;
+              }}
+              className="rounded-md border border-red-300 text-red-600 text-sm font-medium px-4 py-2 hover:bg-red-50"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onResyncAll}
+              disabled={!form.spreadsheetId || !form.serviceAccountJson}
+              className="rounded-md border border-slate-300 text-sm font-medium px-4 py-2 hover:bg-slate-50 disabled:opacity-60"
+            >
+              Backfill Invoice Copy links
+            </button>
+          )}
+          <span className="text-xs text-slate-400">
+            Re-syncs every invoice&apos;s row — safe to re-run, and safe to stop/resume any time.
+          </span>
+        </div>
+        {resyncResult && (
+          <div
+            className={`rounded-md px-3 py-2 text-sm mt-2 ${
+              resyncResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+            }`}
+          >
+            {resyncResult.ok ? (
+              <>
+                {resyncLooping && "Still going… "}
+                {resyncResult.rounds > 1 ? `Over ${resyncResult.rounds} rounds — ` : ""}
+                Synced {resyncResult.synced} invoice(s).
+                {resyncResult.errors.length > 0 && (
+                  <ul className="list-disc pl-4 mt-1">
+                    {resyncResult.errors.map((e, i) => (
+                      <li key={i}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              resyncResult.error
+            )}
           </div>
         )}
       </div>

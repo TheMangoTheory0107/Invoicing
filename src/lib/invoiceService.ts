@@ -138,8 +138,6 @@ async function finalize(invoiceId: string) {
     include: { client: true, creator: true, payments: true, lineItems: true },
   });
 
-  const syncResult = await syncInvoiceToSheet(invoice);
-
   const driveConfig = await prisma.sheetSyncConfig.findUnique({ where: { id: 1 } });
 
   // Sales/Commission line items carry the creator content links the monthly tracking sheets
@@ -185,6 +183,10 @@ async function finalize(invoiceId: string) {
       });
       if (driveSyncResult.link) {
         await prisma.invoice.update({ where: { id: invoiceId }, data: { pdfPath: driveSyncResult.link } });
+        // Reflected on the in-memory invoice before the Sheets sync below runs, so the Register
+        // sheet's "Invoice Copy" link is already there on the very first sync instead of needing
+        // a second save/payment update to pick it up.
+        invoice.pdfPath = driveSyncResult.link;
       }
     } catch (err) {
       driveSyncResult = {
@@ -194,6 +196,11 @@ async function finalize(invoiceId: string) {
       };
     }
   }
+
+  // Runs last so it always has the freshest pdfPath — whether that came from the Drive upload
+  // just above, or (for a Purchase bill with an uploaded source file) was already set before
+  // finalize() was even called.
+  const syncResult = await syncInvoiceToSheet(invoice);
 
   return { invoice, syncResult, driveSyncResult, linkSyncResult };
 }
