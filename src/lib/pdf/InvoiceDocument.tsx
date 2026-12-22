@@ -1,20 +1,19 @@
-import { Document, Page, View, Text, Image, Link, StyleSheet } from "@react-pdf/renderer";
+import { Document, Page, View, Text, Image, Link, Svg, Polygon, Line, StyleSheet } from "@react-pdf/renderer";
 import { formatDateDMY, formatDateTimeIST } from "@/lib/fy";
 import { darken } from "@/lib/color";
 
 const TEXT = "#000000";
-const NEAR_BLACK = "#15110a";
-// Warm paper tone instead of flat white — the page's actual background now, with ROW_ALT (a
-// plain white) used for the table's alternating rows so the zebra-striping still shows up
-// against it.
+const INK = "#15110a";
+// Warm paper tone instead of flat white — the page's actual background.
 const PAGE_BG = "#FDF6E3";
-const ROW_ALT = "#FFFFFF";
+// The header panel's own tone — a shade deeper than the page, fixed regardless of the
+// company's Accent color, so a logo always sits on a neutral backdrop instead of fighting a
+// bright color block. The diagonal edge and everything past it still carries the Accent color.
+const PANEL_BEIGE = "#F2E3C4";
+// A small fixed decorative accent (the grand-total "dot") — not tied to Settings, just part of
+// this design's own look.
+const LEAF = "#6B8E4E";
 
-// The header bar, table header row, and grand-total bar are solid blocks of the company's own
-// Accent color (Settings > Accent color) — not a fixed black/near-black — so switching that one
-// setting (e.g. to a warm orange or yellow) re-themes every one of them at once, same as it
-// already re-themes the rest of the app. Rounded corners and gently tinted panels (instead of
-// flat grey) still give it the same "card" language as the invoice email.
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
@@ -42,10 +41,9 @@ function readableTextOn(hex: string): string {
 // Built per-render from the company's brand color, so a customized accent color flows through
 // every element that used to be hardcoded teal.
 function getStyles(accent: string) {
-  const tint = hexToRgba(accent, 0.07);
-  // Framing lines (table/totals borders, the header's underline) are black-based rather than
-  // accent-tinted — a deliberate "hint of black" running through the design without touching
-  // the big solid-accent blocks (header bar, table header, grand total), which stay full color.
+  // Framing lines (table/totals borders) are black-based rather than accent-tinted — a
+  // deliberate "hint of black" running through the design without touching the big solid-accent
+  // blocks (table header, diagonal edge, totals), which stay full color.
   const tintBorder = "rgba(21, 17, 10, 0.18)";
   const barText = readableTextOn(accent);
   // Small accent-colored text sitting directly on the cream page (section labels, link text)
@@ -53,6 +51,9 @@ function getStyles(accent: string) {
   // black" treatment, partly because a light accent like yellow reads poorly at full strength
   // on a light page.
   const textAccent = darken(accent, 0.45);
+  // Zebra-striping on the line-item table — a soft wash of the accent rather than flat grey,
+  // so the "hint of yellow" (or whatever accent is set) carries into the table body too.
+  const zebraTint = hexToRgba(accent, 0.08);
   return StyleSheet.create({
     page: {
       paddingTop: 0,
@@ -63,25 +64,30 @@ function getStyles(accent: string) {
       fontFamily: "Helvetica",
       color: TEXT,
     },
-    headerBar: {
-      backgroundColor: accent,
-      marginHorizontal: -32,
-      marginBottom: 16,
+    // The header is a diagonal-cut panel (Svg polygon, drawn in the JSX) rather than a flat
+    // bar — its own fill is the fixed neutral PANEL_BEIGE (see that constant's comment), with
+    // only the diagonal seam itself carrying the Accent color, via an Svg line drawn on top.
+    headerWrap: { position: "relative", height: 92, marginHorizontal: -32, marginBottom: 10 },
+    headerContent: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
       paddingHorizontal: 32,
-      paddingVertical: 20,
+      paddingTop: 16,
       flexDirection: "row",
       justifyContent: "space-between",
-      alignItems: "center",
-      borderBottomLeftRadius: 10,
-      borderBottomRightRadius: 10,
-      borderBottomWidth: 3,
-      borderBottomColor: NEAR_BLACK,
+      alignItems: "flex-start",
     },
-    headerBarLogo: { height: 95, maxWidth: 260, objectFit: "contain" },
-    headerBarCompanyName: { fontSize: 15, fontWeight: 700, color: barText, letterSpacing: 0.2 },
-    headerBarDocType: { fontSize: 18, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 1.3 },
+    headerBarLogo: { height: 52, maxWidth: 210, objectFit: "contain" },
+    headerBarCompanyName: { fontSize: 16, fontWeight: 700, color: INK, letterSpacing: 0.2 },
+    // The document type is the loud, oversized element on the header now — no pill/box behind
+    // it, just large bold type, per request.
+    headerBarDocType: { fontSize: 25, fontWeight: 700, color: INK, textTransform: "uppercase", letterSpacing: 1.6 },
     companyName: { fontSize: 11, fontWeight: 700, color: TEXT, marginBottom: 3 },
-    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: NEAR_BLACK },
+    bottomRule: { position: "absolute", bottom: 9, left: 0, right: 0, height: 2, backgroundColor: accent },
+    bottomBanner: { position: "absolute", bottom: 0, left: 0, right: 0, height: 7, backgroundColor: INK },
     row: { flexDirection: "row", justifyContent: "space-between" },
     headerLeft: { width: "55%", flexDirection: "column", alignItems: "flex-start", gap: 6 },
     addressLine: { fontSize: 9, color: TEXT, marginBottom: 1 },
@@ -103,14 +109,15 @@ function getStyles(accent: string) {
     partyBlock: { fontSize: 9.2, lineHeight: 1.4 },
     table: {
       marginTop: 6,
-      borderRadius: 7,
-      borderWidth: 0.75,
-      borderColor: tintBorder,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: INK,
       overflow: "hidden",
     },
     tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: accent },
     tableHeaderCell: { fontSize: 8, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
     tableRow: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 6, alignItems: "center" },
+    zebraRow: { backgroundColor: zebraTint },
     tableCell: { fontSize: 8.6 },
     tableCellBold: { fontSize: 8.6, fontWeight: 700 },
     colDescription: { width: "50%", paddingRight: 8 },
@@ -122,10 +129,9 @@ function getStyles(accent: string) {
     termsCol: { width: "48%" },
     rightCol: { width: "46%" },
     totalsBlock: {
-      backgroundColor: tint,
-      borderRadius: 7,
-      borderWidth: 0.75,
-      borderColor: tintBorder,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: INK,
       padding: 11,
       overflow: "hidden",
     },
@@ -138,19 +144,23 @@ function getStyles(accent: string) {
     },
     totalsLabel: { fontSize: 9, color: TEXT },
     totalsValue: { fontSize: 9, fontWeight: 700 },
+    // Fixed ink, not accent-colored — the one deliberately dark anchor point of the page, with
+    // the total figure itself (and a small leaf-colored dot) carrying the accent color instead.
     grandTotalRow: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      paddingVertical: 6,
+      paddingVertical: 8,
       paddingHorizontal: 11,
       marginTop: 8,
       marginHorizontal: -11,
       marginBottom: -11,
-      backgroundColor: accent,
+      backgroundColor: INK,
     },
-    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
-    grandTotalValue: { fontSize: 13, fontWeight: 700, color: barText },
+    grandDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: LEAF, marginRight: 6 },
+    grandLabelWrap: { flexDirection: "row", alignItems: "center" },
+    grandTotalLabel: { fontSize: 11, fontWeight: 700, color: "#ffffff", textTransform: "uppercase", letterSpacing: 0.4 },
+    grandTotalValue: { fontSize: 15, fontWeight: 700, color: accent },
     signatureBlock: { marginTop: 6, alignItems: "flex-end" },
     signatureFor: { fontSize: 9.2, fontWeight: 700, color: TEXT, marginBottom: 6 },
     signatureImageWrap: { position: "relative", width: 140, alignItems: "center" },
@@ -263,17 +273,24 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   const isIntraState = billsAClient && !!companyState && companyState === clientState;
   const showGstSplit = billsAClient && data.gstAmount > 0;
   const docType = data.type === "PURCHASE" ? "Purchase Bill" : data.type === "COMMISSION" ? "Commission Invoice" : "Tax Invoice";
+  const accent = data.brandColor || "#134F5C";
 
   return (
     <Document>
       <Page size="A4" style={styles.page}>
-        <View style={styles.headerBar}>
-          {data.logoPath ? (
-            <Image src={data.logoPath} style={styles.headerBarLogo} />
-          ) : (
-            <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
-          )}
-          <Text style={styles.headerBarDocType}>{docType}</Text>
+        <View style={styles.headerWrap}>
+          <Svg width="100%" height="92" viewBox="0 0 595 92">
+            <Polygon points="0,0 595,0 595,60 0,92" fill={PANEL_BEIGE} />
+            <Line x1="0" y1="92" x2="595" y2="60" stroke={accent} strokeWidth={3} />
+          </Svg>
+          <View style={styles.headerContent}>
+            {data.logoPath ? (
+              <Image src={data.logoPath} style={styles.headerBarLogo} />
+            ) : (
+              <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
+            )}
+            <Text style={styles.headerBarDocType}>{docType}</Text>
+          </View>
         </View>
         <View style={styles.row}>
           <View style={styles.headerLeft}>
@@ -290,7 +307,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             ) : null}
             </View>
           </View>
-          <View style={[styles.metaBox, { width: "38%", marginTop: 12 }]}>
+          <View style={[styles.metaBox, { width: "38%", marginTop: 6 }]}>
             <Text style={styles.metaLabel}>Invoice No:</Text>
             <Text style={styles.metaValue}>{data.number}</Text>
             <Text style={styles.metaLabel}>Invoice date</Text>
@@ -362,7 +379,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
           {data.lineItems.map((li, i) => (
             <View
               key={i}
-              style={[styles.tableRow, i % 2 === 0 ? { backgroundColor: ROW_ALT } : {}]}
+              style={[styles.tableRow, i % 2 === 0 ? styles.zebraRow : {}]}
             >
               <Text style={[styles.tableCell, styles.colDescription]}>{li.description}</Text>
               <View style={styles.colLink}>
@@ -444,7 +461,10 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
                 <Text style={styles.totalsValue}>{money(data.reimbursements)}</Text>
               </View>
               <View style={styles.grandTotalRow}>
-                <Text style={styles.grandTotalLabel}>Total</Text>
+                <View style={styles.grandLabelWrap}>
+                  <View style={styles.grandDot} />
+                  <Text style={styles.grandTotalLabel}>Total</Text>
+                </View>
                 <Text style={styles.grandTotalValue}>{money(data.totalAmount)}</Text>
               </View>
             </View>
@@ -452,7 +472,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
         </View>
 
         {data.termsAndConditions ? (
-          <View style={{ marginTop: 26 }}>
+          <View style={{ marginTop: 14 }}>
             <Text style={[styles.sectionTitle, { marginTop: 0 }]}>Terms and Conditions:</Text>
             <Text style={styles.footerLine}>{data.termsAndConditions}</Text>
           </View>
@@ -475,7 +495,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
               </>
             ) : (
               <>
-                <Text style={[styles.signatureLabel, { marginTop: 26 }]}>Authorized Signatory</Text>
+                <Text style={[styles.signatureLabel, { marginTop: 16 }]}>Authorized Signatory</Text>
                 <Text style={styles.signatureNote}>
                   Digitally generated by {data.company.name} on {formatDateTimeIST(data.generatedAt)} —
                   no physical signature required.
@@ -484,6 +504,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             )}
           </View>
         ) : null}
+        <View style={styles.bottomRule} fixed />
         <View style={styles.bottomBanner} fixed />
       </Page>
     </Document>
