@@ -77,7 +77,7 @@ export default function EmployeeForm({ employee }: { employee?: Employee }) {
         type="number"
         min={0}
         required
-        value={form.monthlySalary}
+        value={form.monthlySalary || ""}
         onChange={(e) => set("monthlySalary", parseFloat(e.target.value) || 0)}
       />
       <div className="grid grid-cols-2 gap-4">

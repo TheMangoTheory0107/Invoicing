@@ -617,7 +617,7 @@ export default function SalesInvoiceForm({
                 <td className="py-1.5 pr-1">
                   <input
                     type="number"
-                    value={li.qty}
+                    value={li.qty || ""}
                     onChange={(e) => updateLineItem(i, { qty: parseFloat(e.target.value) || 0 })}
                     className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm"
                   />
@@ -625,7 +625,7 @@ export default function SalesInvoiceForm({
                 <td className="py-1.5 pr-1 text-right">
                   <input
                     type="number"
-                    value={li.amount}
+                    value={li.amount || ""}
                     onChange={(e) => updateLineItem(i, { amount: parseFloat(e.target.value) || 0 })}
                     className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm text-right"
                   />
@@ -660,7 +660,7 @@ export default function SalesInvoiceForm({
               </span>
               <input
                 type="number"
-                value={gstAmount}
+                value={gstAmount || ""}
                 onChange={(e) => setGstAmount(parseFloat(e.target.value) || 0)}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
@@ -669,7 +669,7 @@ export default function SalesInvoiceForm({
               <span className="block text-xs font-medium text-slate-600 mb-1">Reimbursements</span>
               <input
                 type="number"
-                value={reimbursements}
+                value={reimbursements || ""}
                 onChange={(e) => setReimbursements(parseFloat(e.target.value) || 0)}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />

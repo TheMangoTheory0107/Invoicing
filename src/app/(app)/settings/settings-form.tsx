@@ -135,14 +135,14 @@ export default function SettingsForm({ settings }: { settings: Settings }) {
             label="Sales & Commission payment terms (days)"
             type="number"
             min={0}
-            value={form.paymentTermsDays}
+            value={form.paymentTermsDays || ""}
             onChange={(e) => set("paymentTermsDays", parseInt(e.target.value) || 0)}
           />
           <Field
             label="Purchase bill payment terms (days)"
             type="number"
             min={0}
-            value={form.purchasePaymentTermsDays}
+            value={form.purchasePaymentTermsDays || ""}
             onChange={(e) => set("purchasePaymentTermsDays", parseInt(e.target.value) || 0)}
           />
         </div>
