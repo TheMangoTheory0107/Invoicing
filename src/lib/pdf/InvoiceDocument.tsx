@@ -67,7 +67,7 @@ function getStyles(accent: string) {
     // The header is a diagonal-cut panel (Svg polygon, drawn in the JSX) rather than a flat
     // bar — its own fill is the fixed neutral PANEL_BEIGE (see that constant's comment), with
     // only the diagonal seam itself carrying the Accent color, via an Svg line drawn on top.
-    headerWrap: { position: "relative", height: 92, marginHorizontal: -32, marginBottom: 10 },
+    headerWrap: { position: "relative", height: 150, marginHorizontal: -32, marginBottom: 12 },
     headerContent: {
       position: "absolute",
       top: 0,
@@ -75,12 +75,12 @@ function getStyles(accent: string) {
       right: 0,
       bottom: 0,
       paddingHorizontal: 32,
-      paddingTop: 16,
+      paddingTop: 22,
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "flex-start",
     },
-    headerBarLogo: { height: 52, maxWidth: 210, objectFit: "contain" },
+    headerBarLogo: { height: 115, maxWidth: 280, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 16, fontWeight: 700, color: INK, letterSpacing: 0.2 },
     // The document type is the loud, oversized element on the header now — no pill/box behind
     // it, just large bold type, per request.
@@ -115,7 +115,7 @@ function getStyles(accent: string) {
       overflow: "hidden",
     },
     tableHeaderRow: { flexDirection: "row", paddingVertical: 5, paddingHorizontal: 6, backgroundColor: accent },
-    tableHeaderCell: { fontSize: 8, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
+    tableHeaderCell: { fontSize: 8.6, fontWeight: 700, color: barText, textTransform: "uppercase", letterSpacing: 0.4 },
     tableRow: { flexDirection: "row", paddingVertical: 3.5, paddingHorizontal: 6, alignItems: "center" },
     zebraRow: { backgroundColor: zebraTint },
     tableCell: { fontSize: 8.6 },
@@ -279,9 +279,9 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.headerWrap}>
-          <Svg width="100%" height="92" viewBox="0 0 595 92">
-            <Polygon points="0,0 595,0 595,60 0,92" fill={PANEL_BEIGE} />
-            <Line x1="0" y1="92" x2="595" y2="60" stroke={accent} strokeWidth={3} />
+          <Svg width="100%" height="150" viewBox="0 0 595 150">
+            <Polygon points="0,0 595,0 595,97 0,150" fill={PANEL_BEIGE} />
+            <Line x1="0" y1="150" x2="595" y2="97" stroke={accent} strokeWidth={3} />
           </Svg>
           <View style={styles.headerContent}>
             {data.logoPath ? (
@@ -337,7 +337,7 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
         )}
 
         {data.collaborationBrand ? (
-          <Text style={[styles.addressLine, { marginTop: 6 }]}>
+          <Text style={[styles.addressLine, styles.bold, { marginTop: 6 }]}>
             Collaboration brand: {data.collaborationBrand}
           </Text>
         ) : null}
@@ -404,7 +404,10 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
 
         <View style={{ flexGrow: 1, minHeight: 4 }} />
 
-        <View style={styles.summaryRow}>
+        {/* wrap={false}: if this doesn't fit in what's left of the current page, react-pdf
+            moves the whole block to the next page rather than splitting it mid-table — Payment
+            Details and the totals card always stay together and intact. */}
+        <View style={styles.summaryRow} wrap={false}>
           <View style={styles.termsCol}>
             <Text style={[styles.sectionTitle, { marginTop: 0, marginBottom: 8 }]}>Payment Details :</Text>
             <View style={styles.detailRow}>
