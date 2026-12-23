@@ -75,12 +75,16 @@ function getStyles(accent: string) {
       right: 0,
       bottom: 0,
       paddingHorizontal: 32,
-      paddingTop: 22,
+      paddingVertical: 10,
       flexDirection: "row",
       justifyContent: "space-between",
-      alignItems: "flex-start",
+      // Centered (not flex-start) so the logo and "TAX INVOICE" line up on the same visual
+      // middle line regardless of the logo image's own aspect ratio — a wide logo and a tall
+      // one both end up vertically centered against the doc-type text this way, rather than
+      // only matching at the top edge of two very differently-sized boxes.
+      alignItems: "center",
     },
-    headerBarLogo: { height: 115, maxWidth: 280, objectFit: "contain" },
+    headerBarLogo: { height: 130, maxWidth: 320, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 16, fontWeight: 700, color: INK, letterSpacing: 0.2 },
     // The document type is the loud, oversized element on the header now — no pill/box behind
     // it, just large bold type, per request.
