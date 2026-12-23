@@ -78,12 +78,14 @@ function getStyles(accent: string) {
       paddingVertical: 10,
       flexDirection: "row",
       justifyContent: "space-between",
-      // Centered (not flex-start) so the logo and "TAX INVOICE" line up on the same visual
-      // middle line regardless of the logo image's own aspect ratio — a wide logo and a tall
-      // one both end up vertically centered against the doc-type text this way, rather than
-      // only matching at the top edge of two very differently-sized boxes.
-      alignItems: "center",
     },
+    // Both sides of the header sit in a box of this exact same height, each centering its own
+    // content independently — this is what actually guarantees the logo and "TAX INVOICE" line
+    // up, rather than leaning on the row's own cross-axis centering (which centers each child's
+    // outer box, and those two boxes are very different heights: a tall logo image vs. one
+    // short line of text — so the row could call that "centered" while it still looks offset).
+    headerLogoBox: { height: 130, justifyContent: "center", alignItems: "flex-start" },
+    headerDocTypeBox: { height: 130, justifyContent: "center", alignItems: "flex-end" },
     headerBarLogo: { height: 130, maxWidth: 320, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 16, fontWeight: 700, color: INK, letterSpacing: 0.2 },
     // The document type is the loud, oversized element on the header now — no pill/box behind
@@ -288,12 +290,16 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             <Line x1="0" y1="150" x2="595" y2="97" stroke={accent} strokeWidth={3} />
           </Svg>
           <View style={styles.headerContent}>
-            {data.logoPath ? (
-              <Image src={data.logoPath} style={styles.headerBarLogo} />
-            ) : (
-              <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
-            )}
-            <Text style={styles.headerBarDocType}>{docType}</Text>
+            <View style={styles.headerLogoBox}>
+              {data.logoPath ? (
+                <Image src={data.logoPath} style={styles.headerBarLogo} />
+              ) : (
+                <Text style={styles.headerBarCompanyName}>{data.company.name}</Text>
+              )}
+            </View>
+            <View style={styles.headerDocTypeBox}>
+              <Text style={styles.headerBarDocType}>{docType}</Text>
+            </View>
           </View>
         </View>
         <View style={styles.row}>
