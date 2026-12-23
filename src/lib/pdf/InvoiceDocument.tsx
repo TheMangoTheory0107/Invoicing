@@ -78,13 +78,13 @@ function getStyles(accent: string) {
       flexDirection: "row",
       justifyContent: "space-between",
     },
-    // Deliberately NOT symmetric: the logo runs almost the full height of the panel (its tall
-    // left side), while "TAX INVOICE" sits lower, in a band that fits inside the shorter panel
-    // height on the right (the diagonal cuts down to ~97pt there, not 150) — each positioned
-    // with its own top offset rather than both centered against one shared box height.
-    headerLogoBox: { height: 144, marginTop: 4, justifyContent: "flex-start", alignItems: "flex-start" },
+    // Deliberately NOT symmetric: "TAX INVOICE" sits lower, in a band that fits inside the
+    // shorter panel height on the right (the diagonal cuts down to ~97pt there) — each
+    // positioned with its own top offset rather than both centered against one shared box
+    // height.
+    headerLogoBox: { height: 100, marginTop: 10, justifyContent: "flex-start", alignItems: "flex-start" },
     headerDocTypeBox: { marginTop: 40 },
-    headerBarLogo: { height: 144, maxWidth: 340, objectFit: "contain" },
+    headerBarLogo: { height: 100, maxWidth: 240, objectFit: "contain" },
     headerBarCompanyName: { fontSize: 16, fontWeight: 700, color: INK, letterSpacing: 0.2 },
     // The document type is the loud, oversized element on the header now — no pill/box behind
     // it, just large bold type, per request.
@@ -284,12 +284,8 @@ export default function InvoiceDocument({ data }: { data: InvoicePdfData }) {
       <Page size="A4" style={styles.page}>
         <View style={styles.headerWrap}>
           <Svg width="100%" height="150" viewBox="0 0 595 150">
-            {/* Flat at full height under the logo (x up to 330), then slopes down toward the
-                right where only "TAX INVOICE" sits — a logo big enough to use that full height
-                would otherwise get clipped by a diagonal that starts sloping immediately. */}
-            <Polygon points="0,0 595,0 595,97 330,150 0,150" fill={PANEL_BEIGE} />
-            <Line x1="0" y1="150" x2="330" y2="150" stroke={accent} strokeWidth={3} />
-            <Line x1="330" y1="150" x2="595" y2="97" stroke={accent} strokeWidth={3} />
+            <Polygon points="0,0 595,0 595,97 0,150" fill={PANEL_BEIGE} />
+            <Line x1="0" y1="150" x2="595" y2="97" stroke={accent} strokeWidth={3} />
           </Svg>
           <View style={styles.headerContent}>
             <View style={styles.headerLogoBox}>
