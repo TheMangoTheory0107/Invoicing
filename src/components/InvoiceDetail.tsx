@@ -75,6 +75,7 @@ export default function InvoiceDetail({ data }: { data: InvoiceDetailData }) {
   const [error, setError] = useState<string | null>(null);
   const [generatingBills, setGeneratingBills] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [markingPaid, setMarkingPaid] = useState(false);
   const [emailTo, setEmailTo] = useState(data.partyEmail || "");
   const [emailSubject, setEmailSubject] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
@@ -138,6 +139,23 @@ export default function InvoiceDetail({ data }: { data: InvoiceDetailData }) {
     const resData = await res.json().catch(() => null);
     warnOnSyncFailure(resData?.syncResult, resData?.driveSyncResult);
     router.push(listHref);
+    router.refresh();
+  }
+
+  async function toggleMarkPaid(paid: boolean) {
+    setMarkingPaid(true);
+    const res = await fetch(`/api/invoices/${data.id}/mark-paid`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paid }),
+    });
+    const resData = await res.json().catch(() => null);
+    setMarkingPaid(false);
+    if (!res.ok) {
+      alert(resData?.error || "Could not update this invoice's status.");
+      return;
+    }
+    warnOnSyncFailure(resData?.syncResult);
     router.refresh();
   }
 
@@ -209,6 +227,28 @@ export default function InvoiceDetail({ data }: { data: InvoiceDetailData }) {
             {settled > 0.01
               ? `${formatINR(balance)} still due — ${formatINR(settled)} received so far`
               : `${formatINR(balance)} due`}
+          </span>
+        )}
+        {!isCancelled && balance > 0.01 && data.status !== "PAID" && (
+          <button
+            onClick={() => toggleMarkPaid(true)}
+            disabled={markingPaid}
+            title="For a small leftover balance (rounding, a bank fee) you're not chasing — marks this Paid without touching the recorded payments. The leftover still shows, highlighted, in the Register sheet."
+            className="text-xs text-emerald-700 border border-emerald-200 bg-emerald-50 rounded-md px-2 py-1 hover:brightness-95 disabled:opacity-60"
+          >
+            {markingPaid ? "Marking…" : "Mark as paid"}
+          </button>
+        )}
+        {!isCancelled && data.status === "PAID" && balance > 0.01 && (
+          <span className="text-xs text-slate-400">
+            Marked paid manually — {formatINR(balance)} left outstanding.{" "}
+            <button
+              onClick={() => toggleMarkPaid(false)}
+              disabled={markingPaid}
+              className="underline hover:text-slate-600 disabled:opacity-60"
+            >
+              Undo
+            </button>
           </span>
         )}
         <span className="text-sm text-slate-500">

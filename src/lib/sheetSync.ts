@@ -47,6 +47,17 @@ function rowColorForStatus(status: string): RegisterRowColor {
   return "none";
 }
 
+// Flags the Balance cell red when an invoice is marked Paid (the row reads green) but still has
+// a nonzero balance on paper — a rounding difference or bank fee nobody's going to chase, forced
+// to Paid via the "Mark as paid" override rather than genuinely settled to the rupee. A floating-
+// point epsilon, not an exact zero check, since amountPaid/totalAmount arrive as Decimals that
+// can carry tiny representation noise even when "really" equal.
+function residualBalanceHighlight(invoice: InvoiceWithParties): { header: string; color: "red" }[] {
+  if (invoice.status !== "PAID") return [];
+  const balance = toNumber(invoice.totalAmount) - toNumber(invoice.amountPaid) - toNumber(invoice.tdsDeducted);
+  return Math.abs(balance) > 0.009 ? [{ header: "Balance", color: "red" }] : [];
+}
+
 // Pushes one invoice's row to its Sales, Commission, or Purchase Register sheet. Never
 // throws — returns a result the caller can surface as a warning, so a Sheets outage never
 // blocks saving the invoice itself.
@@ -82,6 +93,7 @@ export async function syncInvoiceToSheet(invoice: InvoiceWithParties): Promise<S
           "Invoice Copy": invoice.pdfPath || "",
         },
         rowColor: rowColorForStatus(invoice.status),
+        cellHighlights: residualBalanceHighlight(invoice),
       });
     } else {
       // Keyed on "Internal Ref" (our own number) rather than the vendor's invoice number,
@@ -118,6 +130,7 @@ export async function syncInvoiceToSheet(invoice: InvoiceWithParties): Promise<S
           "Invoice Copy": invoice.pdfPath || "",
         },
         rowColor: rowColorForStatus(invoice.status),
+        cellHighlights: residualBalanceHighlight(invoice),
       });
     }
     return { attempted: true, ok: true };

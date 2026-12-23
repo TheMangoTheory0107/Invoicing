@@ -537,6 +537,10 @@ function columnLetter(index: number): string {
 const ROW_PAID_GREEN = { red: 0.2, green: 0.73, blue: 0.33 }; // bright — distinct from the softer ROW_GREEN above
 const ROW_PARTIAL_YELLOW = { red: 1, green: 0.95, blue: 0.6 };
 const ROW_CLEAR = { red: 1, green: 1, blue: 1 };
+// A single cell's override color — e.g. the Balance column, when an invoice was manually
+// marked Paid despite a small leftover balance (a rounding difference nobody's chasing): the
+// row itself still reads green (Paid), but this flags that one cell for a human to glance at.
+const CELL_RESIDUAL_RED = { red: 0.96, green: 0.78, blue: 0.78 };
 
 export type RegisterRowColor = "paid" | "partial" | "none";
 
@@ -580,8 +584,12 @@ export async function upsertRegisterRow(params: {
   keyValue: string;
   values: Record<string, string | number>;
   rowColor?: RegisterRowColor;
+  // Applied after rowColor, on top of it — only the named column's single cell, not the whole
+  // row. Currently only "red" (CELL_RESIDUAL_RED) exists, but typed as a union for whatever
+  // comes next.
+  cellHighlights?: { header: string; color: "red" }[];
 }) {
-  const { serviceAccountJson, spreadsheetId, sheetName, keyHeader, keyValue, values, rowColor } = params;
+  const { serviceAccountJson, spreadsheetId, sheetName, keyHeader, keyValue, values, rowColor, cellHighlights } = params;
   const sheets = getSheetsClient(serviceAccountJson);
   const headers = await getHeaderRow(sheets, spreadsheetId, sheetName);
 
@@ -624,32 +632,50 @@ export async function upsertRegisterRow(params: {
     });
   }
 
-  if (rowColor) {
+  if (rowColor || cellHighlights?.length) {
     const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets.properties" });
     const sheetId = (meta.data.sheets || []).find((s) => s.properties?.title === sheetName)?.properties?.sheetId;
     if (sheetId != null) {
-      const backgroundColor =
-        rowColor === "paid" ? ROW_PAID_GREEN : rowColor === "partial" ? ROW_PARTIAL_YELLOW : ROW_CLEAR;
-      await sheets.spreadsheets.batchUpdate({
-        spreadsheetId,
-        requestBody: {
-          requests: [
-            {
-              repeatCell: {
-                range: {
-                  sheetId,
-                  startRowIndex: targetRow - 1,
-                  endRowIndex: targetRow,
-                  startColumnIndex: 0,
-                  endColumnIndex: headers.length,
-                },
-                cell: { userEnteredFormat: { backgroundColor } },
-                fields: "userEnteredFormat.backgroundColor",
-              },
+      const requests = [];
+      if (rowColor) {
+        const backgroundColor =
+          rowColor === "paid" ? ROW_PAID_GREEN : rowColor === "partial" ? ROW_PARTIAL_YELLOW : ROW_CLEAR;
+        requests.push({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: targetRow - 1,
+              endRowIndex: targetRow,
+              startColumnIndex: 0,
+              endColumnIndex: headers.length,
             },
-          ],
-        },
-      });
+            cell: { userEnteredFormat: { backgroundColor } },
+            fields: "userEnteredFormat.backgroundColor",
+          },
+        });
+      }
+      // Applied after the row-wide color above, so it overrides just this one cell on top of
+      // whatever the row itself got colored.
+      for (const highlight of cellHighlights || []) {
+        const colIndex = headers.findIndex((h) => norm(h) === norm(highlight.header));
+        if (colIndex === -1) continue;
+        requests.push({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: targetRow - 1,
+              endRowIndex: targetRow,
+              startColumnIndex: colIndex,
+              endColumnIndex: colIndex + 1,
+            },
+            cell: { userEnteredFormat: { backgroundColor: CELL_RESIDUAL_RED } },
+            fields: "userEnteredFormat.backgroundColor",
+          },
+        });
+      }
+      if (requests.length > 0) {
+        await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
+      }
     }
   }
 }
